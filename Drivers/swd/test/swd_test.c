@@ -831,15 +831,18 @@ done:
 }
 
 
+
 void SWD_TestFlashProgram(void)
 {
-    static bool s_done = false;      /* run only once per power-up */
+    static bool s_done = false;      /* Run only once per power-up */
 
     SWD_Status_t status;
     uint32_t value = 0U;
     uint32_t sr    = 0U;
     uint32_t bad   = 0U;
     bool     ok    = true;
+
+    const uint32_t total_bytes = 32U;
 
     if (s_done) { return; }
     s_done = true;
@@ -854,64 +857,156 @@ void SWD_TestFlashProgram(void)
         LOG_ERROR(LOG_MODULE_SWD, "SWD: Pre-check read failed");
         return;
     }
+
     if (bad != 0U)
     {
-        LOG_ERROR(LOG_MODULE_SWD, "SWD: Target area not blank (%d words), run mass erase first", (int)bad);
+        LOG_ERROR(LOG_MODULE_SWD,
+                  "SWD: Target area not blank (%d words), run mass erase first",
+                  (int)bad);
         return;
     }
 
+    /* Read Flash control register. */
     status = SWD_Mem_Read32(G0_FLASH_CR, &value);
-    if (status != SWD_STATUS_OK) { LOG_ERROR(LOG_MODULE_SWD, "SWD: FLASH_CR read failed: %s", SWD_TestStatusName(status)); return; }
 
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD,
+                  "SWD: FLASH_CR read failed: %s",
+                  SWD_TestStatusName(status));
+        return;
+    }
+
+    /* Unlock Flash if locked. */
     if ((value & G0_FLASH_CR_LOCK) != 0U)
     {
         status = SWD_Mem_Write32(G0_FLASH_KEYR, G0_FLASH_KEY1);
-        if (status != SWD_STATUS_OK) { LOG_ERROR(LOG_MODULE_SWD, "SWD: KEY1 write failed: %s", SWD_TestStatusName(status)); return; }
+
+        if (status != SWD_STATUS_OK)
+        {
+            LOG_ERROR(LOG_MODULE_SWD,
+                      "SWD: KEY1 write failed: %s",
+                      SWD_TestStatusName(status));
+            return;
+        }
 
         status = SWD_Mem_Write32(G0_FLASH_KEYR, G0_FLASH_KEY2);
-        if (status != SWD_STATUS_OK) { LOG_ERROR(LOG_MODULE_SWD, "SWD: KEY2 write failed: %s", SWD_TestStatusName(status)); return; }
+
+        if (status != SWD_STATUS_OK)
+        {
+            LOG_ERROR(LOG_MODULE_SWD,
+                      "SWD: KEY2 write failed: %s",
+                      SWD_TestStatusName(status));
+            return;
+        }
     }
+
+    /* ------------------------------------------------------------------
+     * Programming
+     * ------------------------------------------------------------------ */
+
+    LOG_INFO(LOG_MODULE_SWD,
+             "SWD: Programming started (%lu bytes)",
+             (unsigned long)total_bytes);
 
     for (uint32_t i = 0U; i < 4U; i++)
     {
         uint32_t address = G0_PROGRAM_TEST_ADDR + (i * 8UL);
 
-        status = SWD_TestFlashProgramDW(address,
-                                        s_program_pattern[i * 2U],
-                                        s_program_pattern[(i * 2U) + 1U],
-                                        &sr);
+        status = SWD_TestFlashProgramDW(
+            address,
+            s_program_pattern[i * 2U],
+            s_program_pattern[(i * 2U) + 1U],
+            &sr
+        );
+
         if (status != SWD_STATUS_OK)
         {
-            LOG_ERROR(LOG_MODULE_SWD, "SWD: Program DW %d at 0x%X failed: %s, FLASH_SR = 0x%X",
-                      (int)i, (unsigned long)address, SWD_TestStatusName(status), (unsigned long)sr);
+            LOG_ERROR(LOG_MODULE_SWD,
+                      "SWD: Program DW %d at 0x%X failed: %s, FLASH_SR = 0x%X",
+                      (int)i,
+                      (unsigned long)address,
+                      SWD_TestStatusName(status),
+                      (unsigned long)sr);
+
             ok = false;
             break;
         }
+
+        /* Update progress after each successful double-word write. */
+        uint32_t completed_bytes = (i + 1U) * 8U;
+
+        uint32_t percent = (uint32_t)(
+            ((uint64_t)completed_bytes * 100U) / total_bytes
+        );
+
+        LOG_INFO(LOG_MODULE_SWD,
+                 "SWD: Programming: %d%% (%d/%d bytes)",
+                 (unsigned long)percent,
+                 (unsigned long)completed_bytes,
+                 (unsigned long)total_bytes);
     }
 
+    /* Lock Flash after programming. */
     (void)SWD_Mem_Write32(G0_FLASH_CR, G0_FLASH_CR_LOCK);
 
     if (!ok) { return; }
 
-    /* Read back and compare. */
+    LOG_INFO(LOG_MODULE_SWD,
+             "SWD: Programming completed successfully");
+
+    /* ------------------------------------------------------------------
+     * Verification
+     * ------------------------------------------------------------------ */
+
+    LOG_INFO(LOG_MODULE_SWD,
+             "SWD: Verification started");
+
     bad = 0U;
+
     for (uint32_t i = 0U; i < 8U; i++)
     {
-        status = SWD_Mem_Read32(G0_PROGRAM_TEST_ADDR + (i * 4UL), &value);
+        status = SWD_Mem_Read32(
+            G0_PROGRAM_TEST_ADDR + (i * 4UL),
+            &value
+        );
+
         if (status != SWD_STATUS_OK)
         {
-            LOG_ERROR(LOG_MODULE_SWD, "SWD: Read-back failed: %s", SWD_TestStatusName(status));
+            LOG_ERROR(LOG_MODULE_SWD,
+                      "SWD: Read-back failed: %s",
+                      SWD_TestStatusName(status));
             return;
         }
 
         if (value != s_program_pattern[i])
         {
-            LOG_ERROR(LOG_MODULE_SWD, "SWD: Mismatch word %d: wrote 0x%X, read 0x%X",
-                      (int)i, (unsigned long)s_program_pattern[i], (unsigned long)value);
+            LOG_ERROR(LOG_MODULE_SWD,
+                      "SWD: Mismatch word %d: wrote 0x%X, read 0x%X",
+                      (int)i,
+                      (unsigned long)s_program_pattern[i],
+                      (unsigned long)value);
+
             bad++;
         }
+
+        /* Update verification progress after each successful read. */
+        uint32_t completed_words = i + 1U;
+
+        uint32_t percent = (completed_words * 100U) / 8U;
+
+        LOG_INFO(LOG_MODULE_SWD,
+                 "SWD: Verification: %d%% (%d/8 words)",
+                 (unsigned long)percent,
+                 (unsigned long)completed_words);
     }
 
-    LOG_INFO(LOG_MODULE_SWD, "SWD: Program verify: %d mismatches, %s",
-             (int)bad, (bad == 0U) ? "VERIFY OK" : "VERIFY FAILED");
+    /* ------------------------------------------------------------------
+     * Result
+     * ------------------------------------------------------------------ */
+
+    LOG_INFO(LOG_MODULE_SWD,
+             "SWD: Program verify: %d mismatches, %s",
+             (int)bad,
+             (bad == 0U) ? "VERIFY OK" : "VERIFY FAILED");
 }

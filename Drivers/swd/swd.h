@@ -85,4 +85,36 @@ SWD_Status_t SWD_ReadDPIDCODE(uint32_t *idcode);
 SWD_Status_t SWD_RequestDebugSystemPower(void);
 
 
+/**
+ * @brief Request a system reset on the target.
+ *
+ * This function requests the target to perform a system reset.
+ *
+ * @return SWD_STATUS_OK on success, otherwise an error status.
+ */
+
+SWD_Status_t SWD_TargetHardwareReset(void);
+
+
+/**
+ * @brief Request a system reset on the target.
+ *
+ * This function requests the target to perform a system reset.
+ *
+ * @return SWD_STATUS_OK on success, otherwise an error status.
+ */
+
+SWD_Status_t SWD_RequestSystemReset(void);
+
+
+/**
+ * @brief Perform a line reset.
+ *
+ * This function performs a line reset on the SWD interface.
+ *
+ * @return SWD_STATUS_OK on success, otherwise an error status.
+ */
+SWD_Status_t SWD_LineReset(void);
+
+
 #endif /* SWD_H */

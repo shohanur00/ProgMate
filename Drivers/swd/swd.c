@@ -6,6 +6,7 @@
 #include "swd_types.h"
 #include "physical_layer/swd_phy.h"
 #include "protocol/swd_protocol.h"
+#include "mem/swd_mem.h"
 
 
 
@@ -225,4 +226,50 @@ SWD_Status_t SWD_RequestDebugSystemPower(void)
     }
 
     return SWD_STATUS_TIMEOUT;
+}
+
+
+
+SWD_Status_t SWD_TargetHardwareReset(void)
+{
+
+
+    return SWD_STATUS_OK;
+}
+
+
+#define SWD_SCB_AIRCR_ADDR         0xE000ED0CU
+#define SWD_SCB_AIRCR_VECTKEY      0x05FA0000UL
+#define SWD_SCB_AIRCR_SYSRESETREQ  (1UL << 2U)
+
+SWD_Status_t SWD_RequestSystemReset(void)
+{
+    uint32_t reset_value;
+
+    reset_value = SWD_SCB_AIRCR_VECTKEY |
+                  SWD_SCB_AIRCR_SYSRESETREQ;
+
+    return SWD_Mem_Write32(SWD_SCB_AIRCR_ADDR,
+                           reset_value);
+}
+
+
+
+SWD_Status_t SWD_LineReset(void)
+{
+    SWD_Status_t status;
+
+    // SWD_SetDataOutput();
+
+    // SWD_WriteClockCycles(1U, 56U);
+
+    // SWD_WriteBits(0xE79EU, 16U);
+
+    // SWD_WriteClockCycles(1U, 56U);
+
+    // SWD_SetDataInput();
+
+    status = SWD_ReadDPIDCODE(NULL); /* Adapt to your API */
+
+    return status;
 }

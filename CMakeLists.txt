@@ -268,6 +268,7 @@ else()
     Drivers/swd/test/swd_flash_test.c
     Drivers/swd/program/swd_program.c
     Drivers/swd/test/target_image.c
+    Drivers/swd/test/swd_program_test.c
 
     )
 

@@ -12,13 +12,15 @@
 #include "swd/test/swd_test.h"
 #include <stdbool.h>
 #include "swd/test/swd_flash_test.h"
+#include "swd/test/swd_program_test.h"
 
 
 /* --------------------------------------------------------------------------
  * Firmware Setup
  * -------------------------------------------------------------------------- */
 
-static uint8_t LED_timer; // Define the GPIO pin for the LED
+static uint8_t LED_timer; // Define the GPIO pin for the LED    
+static uint8_t Target_Reset_timer; // Define the GPIO pin for the LED reset timer
 
 void Firmware_Setup(void)
 {
@@ -33,12 +35,16 @@ void Firmware_Setup(void)
     Version_LOG();
 
     LED_timer = TimeCore_CreateTimer(200);
+    Target_Reset_timer = TimeCore_CreateTimer(15000);
 
     TimeCore_SetDurationSecurely(LED_timer, 1000);
 
     TimeCore_StartTimer(LED_timer);
+    TimeCore_StartTimer(Target_Reset_timer);
 
+    SWD_RequestSystemReset();
     SWD_FlashTestImage();
+    // SWD_TestProgramImage();
 
 }
 
@@ -63,6 +69,12 @@ void Firmware_Loop(void)
         // SWD_FlashTestAll();
         // SWD_TestFlashProgram();
         // SWD_FlashTestSafe();
+        // SWD_RequestSystemReset();
+    }
+
+    if(TimeCore_ContinousExpiredEvent(Target_Reset_timer))
+    {
+        
     }
 
     TimeCore_MainLoop();                                    // Call the main loop function for time-based tasks

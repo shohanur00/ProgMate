@@ -1,0 +1,108 @@
+
+#include <stdint.h>
+#include <stdbool.h>
+
+#include "../program/swd_program.h"
+#include "../swd.h"
+#include "target_image.h"
+#include "logger/frontend/logger.h"
+
+
+/* Replace with your actual image array */
+extern const uint32_t g_target_image[];
+const uint32_t g_target_image_words = G_TARGET_IMAGE_WORDS;
+
+static bool s_program_test_done = false;
+
+void SWD_TestProgramImage(void)
+{
+    SWD_Status_t status;
+    uint32_t mismatches = 0U;
+
+    if (s_program_test_done)
+    {
+        return;
+    }
+
+    s_program_test_done = true;
+
+    LOG_INFO(LOG_MODULE_SWD, "================================");
+    LOG_INFO(LOG_MODULE_SWD, "PROGRAM IMAGE TEST: START");
+    LOG_INFO(LOG_MODULE_SWD, "================================");
+
+    /* Step 1: Validate image */
+    if ((g_target_image_words == 0U) ||
+        ((g_target_image_words & 1U) != 0U))
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "Invalid image size");
+        return;
+    }
+
+    LOG_INFO(LOG_MODULE_SWD,
+             "Image size: %lu bytes (%lu words)",
+             (unsigned long)(g_target_image_words * 4U),
+             (unsigned long)g_target_image_words);
+
+    /* Step 2: Connect to target */
+    status = SWD_Connect();
+
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD,
+                  "Target connect: FAIL (%d)", status);
+        return;
+    }
+
+    LOG_INFO(LOG_MODULE_SWD, "Target connect: PASS");
+
+    /*
+     * Step 3:
+     * Halt target here if your SWD API provides a halt function.
+     * Example: SWD_HaltTarget();
+     */
+
+    /* Step 4: Program and verify */
+    LOG_INFO(LOG_MODULE_SWD,
+             "Programming started (DESTRUCTIVE)");
+
+    status = SWD_Program_Image(g_target_image,
+                               g_target_image_words,
+                               &mismatches);
+
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD,
+                  "Program image: FAIL (%d)", status);
+        return;
+    }
+
+    LOG_INFO(LOG_MODULE_SWD, "Program image: PASS");
+
+    /* Step 5: Verification result */
+    if (mismatches != 0U)
+    {
+        LOG_ERROR(LOG_MODULE_SWD,
+                  "Verification: FAIL, mismatches = %lu",
+                  (unsigned long)mismatches);
+        return;
+    }
+
+    LOG_INFO(LOG_MODULE_SWD,
+             "Verification: PASS (0 mismatches)");
+
+    /* Step 6: Release and reset target */
+    status = SWD_Program_RunTarget();
+
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD,
+                  "Target release/reset: FAIL (%d)", status);
+        return;
+    }
+
+    LOG_INFO(LOG_MODULE_SWD,
+             "Target release/reset: PASS");
+
+    LOG_INFO(LOG_MODULE_SWD,
+             "PROGRAM IMAGE TEST: ALL PASSED");
+}
