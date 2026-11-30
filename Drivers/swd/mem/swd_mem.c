@@ -55,6 +55,80 @@ SWD_Status_t SWD_Mem_Read32(uint32_t address, uint32_t *value)
 }
 
 
+/* CSW with AddrInc = single (bits [5:4] = 01): TAR increments after each DRW access. */
+#define MEMAP_CSW_32BIT_INC   (MEMAP_CSW_32BIT | (1UL << 4U))
+
+/* ADIv5 guarantees TAR auto-increment only inside a 1 KB block (at least 10 bits). */
+#define MEMAP_AUTOINC_BLOCK   0x400UL
+
+
+/* One block that does not cross a 1 KB boundary. words >= 1. */
+static SWD_Status_t Mem_ReadChunk(uint32_t address, uint32_t *buffer, uint32_t words)
+{
+    SWD_Status_t status;
+    uint32_t tar   = address;
+    uint32_t stale = 0U;
+
+    status = SWD_Transfer(true, false, AP_REG_TAR, &tar);
+    if (status != SWD_STATUS_OK) { return status; }
+
+    /* The first DRW read is posted: its answer is stale and dropped. */
+    status = SWD_Transfer(true, true, AP_REG_DRW, &stale);
+    if (status != SWD_STATUS_OK) { return status; }
+
+    /* Each further DRW read returns the word requested by the previous one. */
+    for (uint32_t i = 1U; i < words; i++)
+    {
+        status = SWD_Transfer(true, true, AP_REG_DRW, &buffer[i - 1U]);
+        if (status != SWD_STATUS_OK) { return status; }
+    }
+
+    /* RDBUFF returns the last word without starting a new read. */
+    return SWD_ReadDPRegister(DP_REG_RDBUFF, &buffer[words - 1U]);
+}
+
+
+SWD_Status_t SWD_Mem_ReadBlock(uint32_t address, uint32_t *buffer, uint32_t words)
+{
+    SWD_Status_t status;
+    SWD_Status_t restore;
+    uint32_t csw;
+
+    if ((buffer == NULL) || ((address & 3UL) != 0U))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    if (words == 0U)
+    {
+        return SWD_STATUS_OK;
+    }
+
+    csw = MEMAP_CSW_32BIT_INC;
+    status = SWD_Transfer(true, false, AP_REG_CSW, &csw);
+    if (status != SWD_STATUS_OK) { return status; }
+
+    while (words > 0U)
+    {
+        uint32_t to_boundary = (MEMAP_AUTOINC_BLOCK - (address & (MEMAP_AUTOINC_BLOCK - 1UL))) / 4UL;
+        uint32_t chunk       = (words < to_boundary) ? words : to_boundary;
+
+        status = Mem_ReadChunk(address, buffer, chunk);
+        if (status != SWD_STATUS_OK) { break; }
+
+        address += chunk * 4UL;
+        buffer  += chunk;
+        words   -= chunk;
+    }
+
+    /* Always go back to single-access mode, which Read32/Write32 expect. */
+    csw = MEMAP_CSW_32BIT;
+    restore = SWD_Transfer(true, false, AP_REG_CSW, &csw);
+
+    return (status != SWD_STATUS_OK) ? status : restore;
+}
+
+
 SWD_Status_t SWD_Mem_Write32(uint32_t address, uint32_t value)
 {
     SWD_Status_t status;

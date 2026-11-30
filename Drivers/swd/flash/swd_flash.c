@@ -45,6 +45,7 @@
 
 #define G0F_POLL_LIMIT      2000U
 
+#define G0F_READ_CHUNK_WORDS   64U      /* 256 bytes on the stack */
 
 /* --------------------------------------------------------------------------
  * Private helpers
@@ -249,7 +250,9 @@ SWD_Status_t SWD_Flash_Verify(uint32_t address, const uint32_t *data,
                               uint32_t words, uint32_t *mismatches)
 {
     SWD_Status_t status;
-    uint32_t value = 0U;
+    uint32_t buffer[G0F_READ_CHUNK_WORDS];
+    uint32_t done;
+    uint32_t chunk;
 
     if ((data == NULL) || (mismatches == NULL) || !Flash_RangeValid(address, words))
     {
@@ -258,12 +261,18 @@ SWD_Status_t SWD_Flash_Verify(uint32_t address, const uint32_t *data,
 
     *mismatches = 0U;
 
-    for (uint32_t i = 0U; i < words; i++)
+    for (done = 0U; done < words; done += chunk)
     {
-        status = SWD_Mem_Read32(address + (i * 4UL), &value);
+        chunk = words - done;
+        if (chunk > G0F_READ_CHUNK_WORDS) { chunk = G0F_READ_CHUNK_WORDS; }
+
+        status = SWD_Mem_ReadBlock(address + (done * 4UL), buffer, chunk);
         if (status != SWD_STATUS_OK) { return status; }
 
-        if (value != data[i]) { (*mismatches)++; }
+        for (uint32_t i = 0U; i < chunk; i++)
+        {
+            if (buffer[i] != data[done + i]) { (*mismatches)++; }
+        }
     }
 
     return SWD_STATUS_OK;
@@ -273,7 +282,9 @@ SWD_Status_t SWD_Flash_Verify(uint32_t address, const uint32_t *data,
 SWD_Status_t SWD_Flash_BlankCheck(uint32_t address, uint32_t words, uint32_t *non_blank)
 {
     SWD_Status_t status;
-    uint32_t value = 0U;
+    uint32_t buffer[G0F_READ_CHUNK_WORDS];
+    uint32_t done;
+    uint32_t chunk;
 
     if ((non_blank == NULL) || !Flash_RangeValid(address, words))
     {
@@ -282,12 +293,18 @@ SWD_Status_t SWD_Flash_BlankCheck(uint32_t address, uint32_t words, uint32_t *no
 
     *non_blank = 0U;
 
-    for (uint32_t i = 0U; i < words; i++)
+    for (done = 0U; done < words; done += chunk)
     {
-        status = SWD_Mem_Read32(address + (i * 4UL), &value);
+        chunk = words - done;
+        if (chunk > G0F_READ_CHUNK_WORDS) { chunk = G0F_READ_CHUNK_WORDS; }
+
+        status = SWD_Mem_ReadBlock(address + (done * 4UL), buffer, chunk);
         if (status != SWD_STATUS_OK) { return status; }
 
-        if (value != 0xFFFFFFFFUL) { (*non_blank)++; }
+        for (uint32_t i = 0U; i < chunk; i++)
+        {
+            if (buffer[i] != 0xFFFFFFFFUL) { (*non_blank)++; }
+        }
     }
 
     return SWD_STATUS_OK;

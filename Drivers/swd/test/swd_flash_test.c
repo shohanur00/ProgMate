@@ -78,8 +78,8 @@ static const char *StatusName(SWD_Status_t status)
 static const Progress_Stage_t s_stages[] =
 {
     { "ERASE",   1U  },     /* index = SWD_PROGRAM_PHASE_ERASE   */
-    { "PROGRAM", 70U },     /* index = SWD_PROGRAM_PHASE_PROGRAM */
-    { "VERIFY",  29U },     /* index = SWD_PROGRAM_PHASE_VERIFY  */
+    { "PROGRAM", 85U },     /* index = SWD_PROGRAM_PHASE_PROGRAM */
+    { "VERIFY",  14U },     /* index = SWD_PROGRAM_PHASE_VERIFY  */
 };
 
 static void OnProgramProgress(SWD_Program_Phase_t phase, uint32_t done,

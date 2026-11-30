@@ -14,5 +14,7 @@ SWD_Status_t SWD_Mem_Init(void);
 
 SWD_Status_t SWD_Mem_Read32(uint32_t address, uint32_t *value);
 SWD_Status_t SWD_Mem_Write32(uint32_t address, uint32_t value);
+/* Read 'words' 32-bit words with TAR auto-increment. address must be 4-byte aligned. */
+SWD_Status_t SWD_Mem_ReadBlock(uint32_t address, uint32_t *buffer, uint32_t words);
 
 #endif /* SWD_MEM_H */
