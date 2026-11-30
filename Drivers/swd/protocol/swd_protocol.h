@@ -24,7 +24,7 @@
 #define SWD_PROTOCOL_PARITY_BITS            1U
 
 /* Idle clocks (SWDIO low) after every transfer. */
-#define SWD_PROTOCOL_IDLE_AFTER_TRANSFER    8U
+#define SWD_PROTOCOL_IDLE_AFTER_TRANSFER    2U          //8U before
 
 /* DP ABORT register: writing this clears the sticky error flags. */
 #define SWD_PROTOCOL_DP_ABORT_ADDR          0x00U
