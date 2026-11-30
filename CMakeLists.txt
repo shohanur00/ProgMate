@@ -269,6 +269,8 @@ else()
     Drivers/swd/program/swd_program.c
     Drivers/swd/test/target_image.c
     Drivers/swd/test/swd_program_test.c
+    Services/progress/progress.c
+    Services/progress/progress_serial.c
 
     )
 

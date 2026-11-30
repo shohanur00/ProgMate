@@ -11,6 +11,9 @@
 
 #include "logger/frontend/logger.h"
 #include "timecore/timecore.h"
+#include "progress/progress.h"
+#include "progress/progress_serial.h"
+
 
 
 /* --------------------------------------------------------------------------
@@ -69,6 +72,23 @@ static const char *StatusName(SWD_Status_t status)
         default:                       return "UNKNOWN";
     }
 }
+
+
+/* Weights follow the measured time ratio: program ~71 %, verify ~29 %, erase ~0 %. */
+static const Progress_Stage_t s_stages[] =
+{
+    { "ERASE",   1U  },     /* index = SWD_PROGRAM_PHASE_ERASE   */
+    { "PROGRAM", 70U },     /* index = SWD_PROGRAM_PHASE_PROGRAM */
+    { "VERIFY",  29U },     /* index = SWD_PROGRAM_PHASE_VERIFY  */
+};
+
+static void OnProgramProgress(SWD_Program_Phase_t phase, uint32_t done,
+                              uint32_t total, void *context)
+{
+    (void)context;
+    Progress_Update((uint8_t)phase, done, total);
+}
+
 
 
 static void Check(const char *name, bool ok)
@@ -445,9 +465,14 @@ void SWD_FlashTestImage(void)
 
     if (!Attach()) { return; }
 
+    Progress_Start(s_stages, 3U, ProgressSink_Serial, NULL);
+
     t0 = Ticks();
-    status = SWD_Program_Image(g_target_image, G_TARGET_IMAGE_WORDS, &mismatches);
+    status = SWD_Program_ImageWithProgress(g_target_image, G_TARGET_IMAGE_WORDS,
+                                           &mismatches, OnProgramProgress, NULL);
     t1 = Ticks();
+
+    if (status == SWD_STATUS_OK) { Progress_Finish(); }
 
     if (!Expect("program image (erase, program, verify)", status, SWD_STATUS_OK)) { return; }
 
