@@ -56,7 +56,7 @@ target_compile_options(${PROJECT_NAME} PUBLIC
         -Wextra
         -Wpedantic
         -Wno-unused-parameter
-        -Os
+        -O2
       >
       $<$<COMPILE_LANGUAGE:CXX>: 
         -std=gnu11
@@ -65,7 +65,7 @@ target_compile_options(${PROJECT_NAME} PUBLIC
         -Wextra
         -Wpedantic
         -Wno-unused-parameter
-        -Os
+        -O2
       >
 
       $<$<COMPILE_LANGUAGE:ASM>: 
@@ -75,7 +75,7 @@ target_compile_options(${PROJECT_NAME} PUBLIC
         -Wextra
         -Wpedantic
         -Wno-unused-parameter
-        -Os
+        -O2
         -x
         assembler-with-cpp
         -MMD

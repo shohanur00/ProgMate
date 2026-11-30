@@ -13,7 +13,7 @@
 #define PROG_AIRCR_SYSRESETREQ    0x05FA0004UL   /* VECTKEY | SYSRESETREQ */
 
 
-#define PROG_CHUNK_WORDS    64U     /* 256 bytes per step, must be even */
+#define PROG_CHUNK_WORDS    1024U     /* 256 bytes per step, must be even */ /// 64U before
 
 static void Report(SWD_Program_ProgressCb_t cb, void *ctx,
                    SWD_Program_Phase_t phase, uint32_t done, uint32_t total)
