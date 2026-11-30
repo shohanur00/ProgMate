@@ -254,6 +254,13 @@ SWD_Status_t SWD_Flash_Program(uint32_t address, const uint32_t *data, uint32_t 
 
     for (uint32_t i = 0U; i < words; i += 2U)
     {
+        /* Erased Flash already reads 0xFF. An all-0xFF double-word needs no
+         * programming; Verify still checks the result. */
+        if ((data[i] == 0xFFFFFFFFUL) && (data[i + 1U] == 0xFFFFFFFFUL))
+        {
+            continue;
+        }
+
         status = Flash_ProgramDW(address + (i * 4UL), data[i], data[i + 1U]);
         if (status != SWD_STATUS_OK) { return status; }
     }
