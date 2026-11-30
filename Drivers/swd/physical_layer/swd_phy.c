@@ -31,7 +31,7 @@
 
 static inline void SWD_PHY_Delay(void)
 {
-    for (volatile uint32_t i = 0U;
+    for ( uint32_t i = 0U;
          i < SWD_PHY_HALF_PERIOD_LOOPS;
          i++)
     {
