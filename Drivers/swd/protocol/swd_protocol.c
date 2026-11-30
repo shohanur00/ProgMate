@@ -56,14 +56,13 @@ static const SWD_Sequence_t s_connect_sequence[] =
 
 static uint8_t SWD_Protocol_Parity32(uint32_t value)
 {
-    uint8_t parity = 0U;
+    value ^= value >> 16U;
+    value ^= value >> 8U;
+    value ^= value >> 4U;
 
-    for (uint8_t i = 0U; i < 32U; i++)
-    {
-        parity ^= (uint8_t)((value >> i) & 1U);
-    }
+    value &= 0x0FU;
 
-    return parity;
+    return (uint8_t)((0x6996U >> value) & 1U);
 }
 
 
