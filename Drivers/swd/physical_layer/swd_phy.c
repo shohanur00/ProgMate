@@ -24,7 +24,7 @@
  * Tune with a scope or logic analyzer.
  */
 #ifndef SWD_PHY_HALF_PERIOD_LOOPS
-#define SWD_PHY_HALF_PERIOD_LOOPS    50U
+#define SWD_PHY_HALF_PERIOD_LOOPS    2U             //50U previous
 #endif
 
 /* --------------------------------------------------------------------------
