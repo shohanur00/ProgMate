@@ -18,6 +18,13 @@
 
 #define PROG_FLASH_START          0x08000000UL
 
+/*
+ * Current supported target: STM32G030F6 with 32 KB Flash.
+ * Keep this limit synchronized with G0F_FLASH_MAX in swd_flash.c.
+ * Validate the complete image against this limit BEFORE unlocking/erasing.
+ */
+#define PROG_FLASH_SIZE_BYTES     (32UL * 1024UL)
+
 /* Debug Halting Control and Status Register */
 #define PROG_DHCSR                0xE000EDF0UL
 #define PROG_DHCSR_RELEASE        0xA05F0000UL   /* DBGKEY, C_HALT and C_DEBUGEN cleared */
@@ -68,7 +75,9 @@ SWD_Status_t SWD_Program_ImageWithProgress(const uint32_t *image, uint32_t words
     uint32_t chunk_mismatches;
     uint32_t total_mismatches = 0U;
 
-    if ((image == NULL) || (mismatches == NULL) || (words == 0U) || ((words & 1U) != 0U))
+    if ((image == NULL) || (mismatches == NULL) ||
+        (words == 0U) || ((words & 1U) != 0U) ||
+        (words > (PROG_FLASH_SIZE_BYTES / sizeof(uint32_t))))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
@@ -83,9 +92,9 @@ SWD_Status_t SWD_Program_ImageWithProgress(const uint32_t *image, uint32_t words
     Report(callback, context, SWD_PROGRAM_PHASE_ERASE, 0U, 1U);
 
     /*
-     * Note: the image size is checked against the Flash size only inside
-     * SWD_Flash_Program(), after this erase. An oversized image therefore
-     * erases the target before it fails.
+     * The complete image range was validated above, before unlocking or erase.
+     * SWD_Flash_Program() performs its own range check as a second line of
+     * defence for direct callers of that lower-level API.
      */
     status = SWD_Flash_MassErase();
     if (status != SWD_STATUS_OK)
