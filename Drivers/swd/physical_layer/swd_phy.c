@@ -1,102 +1,110 @@
+
 /**
  * @file    swd_phy.c
- * @brief   SWD physical-layer implementation.
- *
- * @target  STM32G431CBT6
- *
- * @details Controls SWCLK and SWDIO through the GPIO driver.
- *          Hardware only: pins, clock timing, bit order, SWDIO direction.
+ * @brief   Optimized SWD physical layer for STM32G431.
  */
 
 #include "swd_phy.h"
-
-#include "gpio/gpio.h"
+#include "board.h"
 #include "cdefs/cdefs.h"
 
 /* --------------------------------------------------------------------------
  * Configuration
  * -------------------------------------------------------------------------- */
 
-#define SWD_PHY_LINE_RESET_CYCLES    (56U)
+#define SWD_PHY_LINE_RESET_CYCLES    56U
 
-/*
- * Half clock period delay (busy-loop iterations).
- * Tune with a scope or logic analyzer.
- */
 #ifndef SWD_PHY_HALF_PERIOD_LOOPS
-#define SWD_PHY_HALF_PERIOD_LOOPS    2U             //50U previous
+#define SWD_PHY_HALF_PERIOD_LOOPS    2U
 #endif
+
+#define SWD_SWCLK_MASK               (1UL << SWD_SWCLK_PIN)
+#define SWD_SWDIO_MASK               (1UL << SWD_SWDIO_PIN)
+
+#define SWD_SWDIO_MODE_SHIFT         (SWD_SWDIO_PIN * 2U)
+#define SWD_SWDIO_MODE_MASK          (3UL << SWD_SWDIO_MODE_SHIFT)
+#define SWD_SWDIO_OUTPUT_MODE       (1UL << SWD_SWDIO_MODE_SHIFT)
 
 /* --------------------------------------------------------------------------
  * Private helpers
  * -------------------------------------------------------------------------- */
 
-static void SWD_PHY_Delay(void)
+static inline void SWD_PHY_Delay(void)
 {
-    for (volatile uint32_t i = 0U; i < SWD_PHY_HALF_PERIOD_LOOPS; i++)
+    for (volatile uint32_t i = 0U;
+         i < SWD_PHY_HALF_PERIOD_LOOPS;
+         i++)
     {
         __asm volatile ("nop");
     }
 }
 
 
-static void SWD_PHY_WriteSWCLK(bool state)
+/* Direct GPIO register access: no generic GPIO driver overhead. */
+
+static inline void SWD_PHY_WriteSWCLK(bool state)
 {
-    GPIO_Write(
-        SWD_SWCLK,
-        (state == true) ? GPIO_HIGH : GPIO_LOW
-    );
+    if (state)
+    {
+        SWD_SWCLK_PORT->BSRR = SWD_SWCLK_MASK;
+    }
+    else
+    {
+        SWD_SWCLK_PORT->BSRR = SWD_SWCLK_MASK << 16U;
+    }
 }
 
 
-static void SWD_PHY_WriteSWDIO(bool state)
+static inline void SWD_PHY_WriteSWDIO(bool state)
 {
-    GPIO_Write(
-        SWD_SWDIO,
-        (state == true) ? GPIO_HIGH : GPIO_LOW
-    );
+    if (state)
+    {
+        SWD_SWDIO_PORT->BSRR = SWD_SWDIO_MASK;
+    }
+    else
+    {
+        SWD_SWDIO_PORT->BSRR = SWD_SWDIO_MASK << 16U;
+    }
 }
 
 
-static bool SWD_PHY_ReadSWDIO(void)
+static inline bool SWD_PHY_ReadSWDIO(void)
 {
-    return (GPIO_Read(SWD_SWDIO) == GPIO_HIGH);
-}
-
-
-/*
- * Make SWDIO an output. The output latch is loaded with 'level' first,
- * so the pin starts at the requested level when the driver turns on.
- */
-static void SWD_PHY_SetSWDIOOutput(bool level)
-{
-    GPIO_Mode_t mode = GPIO_MODE_OUTPUT;
-
-    GPIO_Write(SWD_SWDIO, level ? GPIO_HIGH : GPIO_LOW);
-    GPIO_Ioctl(SWD_SWDIO, GPIO_IOCTL_SET_MODE, &mode);
-}
-
-
-static void SWD_PHY_SetSWDIOInput(void)
-{
-    GPIO_Mode_t mode = GPIO_MODE_INPUT;
-
-    GPIO_Ioctl(
-        SWD_SWDIO,
-        GPIO_IOCTL_SET_MODE,
-        &mode
-    );
+    return ((SWD_SWDIO_PORT->IDR & SWD_SWDIO_MASK) != 0U);
 }
 
 
 /*
- * Host -> target bit.
- * Data is placed while the clock is low; the target samples it on the
- * rising edge. The clock is left low afterwards.
+ * Load output level before enabling the output driver.
  */
-static void SWD_PHY_WriteBit(bool bit)
+static inline void SWD_PHY_SetSWDIOOutput(bool level)
 {
-    SWD_PHY_WriteSWCLK(false);
+    SWD_PHY_WriteSWDIO(level);
+
+    SWD_SWDIO_PORT->MODER =
+        (SWD_SWDIO_PORT->MODER & ~SWD_SWDIO_MODE_MASK) |
+        SWD_SWDIO_OUTPUT_MODE;
+}
+
+
+static inline void SWD_PHY_SetSWDIOInput(void)
+{
+    SWD_SWDIO_PORT->MODER &= ~SWD_SWDIO_MODE_MASK;
+}
+
+
+/* --------------------------------------------------------------------------
+ * Bit operations
+ * -------------------------------------------------------------------------- */
+
+/*
+ * Host -> target.
+ *
+ * SWCLK is already LOW when this function starts.
+ * Therefore, an additional LOW write is unnecessary.
+ */
+static inline void SWD_PHY_WriteBit(bool bit)
+{
     SWD_PHY_WriteSWDIO(bit);
     SWD_PHY_Delay();
 
@@ -108,15 +116,14 @@ static void SWD_PHY_WriteBit(bool bit)
 
 
 /*
- * Target -> host bit.
- * The target changes SWDIO after the rising edge, so the host samples at
- * the end of the clock-low phase (just before the next rising edge).
+ * Target -> host.
+ *
+ * Sample SWDIO during the LOW phase, before rising edge.
  */
-static bool SWD_PHY_ReadBit(void)
+static inline bool SWD_PHY_ReadBit(void)
 {
     bool bit;
 
-    SWD_PHY_WriteSWCLK(false);
     SWD_PHY_Delay();
 
     bit = SWD_PHY_ReadSWDIO();
@@ -130,10 +137,12 @@ static bool SWD_PHY_ReadBit(void)
 }
 
 
-/* One full clock cycle: low -> high -> low. SWDIO is not touched. */
-static void SWD_PHY_ClockPulse(void)
+/*
+ * One full clock cycle.
+ * SWCLK is already LOW when this function starts.
+ */
+static inline void SWD_PHY_ClockPulse(void)
 {
-    SWD_PHY_WriteSWCLK(false);
     SWD_PHY_Delay();
 
     SWD_PHY_WriteSWCLK(true);
@@ -150,40 +159,26 @@ static void SWD_PHY_ClockPulse(void)
 bool SWD_PHY_Init(void)
 {
     SWD_PHY_WriteSWCLK(false);
-    SWD_PHY_SetSWDIOOutput(true);       /* idle level: SWDIO high */
+    SWD_PHY_SetSWDIOOutput(true);
 
     return true;
 }
 
 
-/*
- * Hand SWDIO over from host to target.
- * The host stops driving first, then one turnaround clock is issued
- * while nobody drives the line. The target starts driving after it.
- */
 void SWD_PHY_TurnaroundToTarget(void)
 {
-    SWD_PHY_SetSWDIOInput();            /* release SWDIO before the clock   */
-    SWD_PHY_ClockPulse();               /* turnaround cycle                 */
+    SWD_PHY_SetSWDIOInput();
+    SWD_PHY_ClockPulse();
 }
 
 
-/*
- * Take SWDIO back from the target.
- * One turnaround clock is issued while SWDIO is still an input, then
- * the host drives the line low (idle level).
- */
 void SWD_PHY_TurnaroundToHost(void)
 {
-    SWD_PHY_ClockPulse();               /* turnaround cycle                 */
-    SWD_PHY_SetSWDIOOutput(false);      /* host drives only after the clock */
+    SWD_PHY_ClockPulse();
+    SWD_PHY_SetSWDIOOutput(false);
 }
 
 
-/*
- * Drive 'count' bits (1..32) on SWDIO, LSB first.
- * Precondition: the host owns SWDIO (output mode).
- */
 void SWD_PHY_WriteBits(uint32_t value, uint8_t count)
 {
     for (uint8_t i = 0U; i < count; i++)
@@ -193,10 +188,6 @@ void SWD_PHY_WriteBits(uint32_t value, uint8_t count)
 }
 
 
-/*
- * Sample 'count' bits (1..32) from SWDIO, LSB first.
- * Precondition: the target owns SWDIO (host in input mode).
- */
 uint32_t SWD_PHY_ReadBits(uint8_t count)
 {
     uint32_t value = 0U;
@@ -210,17 +201,14 @@ uint32_t SWD_PHY_ReadBits(uint8_t count)
 }
 
 
-/*
- * Line reset: SWDIO high for SWD_PHY_LINE_RESET_CYCLES clocks.
- * Note: swd_protocol.c already sends a line reset with WriteBits(), so
- * this function is only needed if the protocol layer is changed to call it.
- */
 void SWD_PHY_LineReset(void)
 {
     SWD_PHY_SetSWDIOOutput(true);
 
-    for (uint32_t i = 0U; i < SWD_PHY_LINE_RESET_CYCLES; i++)
+    for (uint32_t i = 0U;
+         i < SWD_PHY_LINE_RESET_CYCLES;
+         i++)
     {
-        SWD_PHY_ClockPulse();           /* same timing as every other bit   */
+        SWD_PHY_ClockPulse();
     }
 }
