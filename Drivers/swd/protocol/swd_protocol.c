@@ -1,3 +1,12 @@
+/**
+ * @file    swd_protocol.c
+ * @brief   SWD protocol layer implementation.
+ *
+ * Builds request/data packets, decodes ACK and read data, and holds the
+ * fixed connect sequence. Pure data: no hardware access, no PHY calls.
+ * See swd_protocol.h for the public API.
+ */
+
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -5,16 +14,22 @@
 #include "swd_protocol.h"
 
 
-/* --------------------------------------------------------------------------
+/* ==========================================================================
  * Protocol definitions
- * -------------------------------------------------------------------------- */
+ * ========================================================================== */
 
 /* ACK values (3 bits, LSB first). */
 #define SWD_ACK_OK                  0x01U
 #define SWD_ACK_WAIT                0x02U
 #define SWD_ACK_FAULT               0x04U
 
-/* Request byte bit positions. */
+/*
+ * Request byte bit positions (LSB first on the wire):
+ *
+ *   bit:   0      1      2    3   4   5       6     7
+ *   field: Start  APnDP  RnW  A2  A3  Parity  Stop  Park
+ *   value: 1      -      -    -   -   -       0     1
+ */
 #define SWD_REQ_START               0x01U
 #define SWD_REQ_APNDP_POS           1U
 #define SWD_REQ_RNW_POS             2U
@@ -33,11 +48,13 @@
 #define SWD_JTAG_TO_SWD_BITS        16U
 #define SWD_IDLE_AFTER_RESET_BITS   8U
 
-/*
- * line reset (2 x 32 = 64 clocks, >= 50 required)
- * JTAG-to-SWD switch
- * line reset
- * idle (SWDIO low)
+/**
+ * @brief Connect sequence table.
+ *
+ *   line reset (2 x 32 = 64 clocks, >= 50 required)
+ *   JTAG-to-SWD switch
+ *   line reset
+ *   idle (SWDIO low)
  */
 static const SWD_Sequence_t s_connect_sequence[] =
 {
@@ -50,10 +67,21 @@ static const SWD_Sequence_t s_connect_sequence[] =
 };
 
 
-/* --------------------------------------------------------------------------
+/* ==========================================================================
  * Private helpers
- * -------------------------------------------------------------------------- */
+ * ========================================================================== */
 
+/**
+ * @brief  Compute the parity bit of a 32-bit value.
+ *
+ * Folds the value down to 4 bits, then looks the result up in the 16-bit
+ * constant 0x6996, where each bit holds the parity of its own index.
+ *
+ * @param[in] value  Value to check.
+ *
+ * @return 1 if @p value has an odd number of set bits, otherwise 0.
+ *         Sending this bit makes the total number of ones even.
+ */
 static uint8_t SWD_Protocol_Parity32(uint32_t value)
 {
     value ^= value >> 16U;
@@ -66,7 +94,17 @@ static uint8_t SWD_Protocol_Parity32(uint32_t value)
 }
 
 
-/* Request parity covers APnDP, RnW, A2 and A3 only. */
+/**
+ * @brief  Compute the request parity bit.
+ *
+ * Request parity covers APnDP, RnW, A2 and A3 only.
+ *
+ * @param[in] ap    true for AP access, false for DP access.
+ * @param[in] read  true for read, false for write.
+ * @param[in] addr  Register address (A2 = bit 2, A3 = bit 3).
+ *
+ * @return Parity bit (0 or 1).
+ */
 static uint8_t SWD_Protocol_RequestParity(bool ap, bool read, uint8_t addr)
 {
     uint8_t a2 = (uint8_t)((addr >> 2) & 1U);
@@ -76,15 +114,21 @@ static uint8_t SWD_Protocol_RequestParity(bool ap, bool read, uint8_t addr)
 }
 
 
-/* --------------------------------------------------------------------------
+/* ==========================================================================
  * Packet building
- * -------------------------------------------------------------------------- */
+ * ========================================================================== */
 
-/*
- * Serialize the request struct. Bit order is set explicitly with shifts
- * (no bitfields), so it does not depend on the compiler.
+/**
+ * @brief  Serialize a request into the 8-bit word that is sent LSB first.
+ *
+ * Bit order is set explicitly with shifts (no bitfields), so it does not
+ * depend on the compiler.
  *
  *   Start(1) APnDP RnW A2 A3 Parity Stop(0) Park(1), LSB first.
+ *
+ * @param[in] req  Request to serialize. Must not be NULL.
+ *
+ * @return 8-bit request word.
  */
 uint8_t SWD_Protocol_PackRequest(const SWD_Request_t *req)
 {
@@ -102,6 +146,21 @@ uint8_t SWD_Protocol_PackRequest(const SWD_Request_t *req)
 }
 
 
+/**
+ * @brief  Build the packet to send for one transfer.
+ *
+ * The address is masked to A[3:2]. For reads, data and data parity are
+ * set to 0; for writes, the data parity is computed from @p data.
+ *
+ * @param[in]  ap    true for AP access, false for DP access.
+ * @param[in]  read  true for read, false for write.
+ * @param[in]  addr  Register address.
+ * @param[in]  data  Data word to write (ignored for reads).
+ * @param[out] tx    Packet to fill.
+ *
+ * @retval SWD_STATUS_OK     Packet built.
+ * @retval SWD_STATUS_PARAM  @p tx is NULL.
+ */
 SWD_Status_t SWD_Protocol_BuildPacket(bool ap, bool read, uint8_t addr,
                                       uint32_t data, SWD_TxPacket_t *tx)
 {
@@ -122,10 +181,20 @@ SWD_Status_t SWD_Protocol_BuildPacket(bool ap, bool read, uint8_t addr,
 }
 
 
-/* --------------------------------------------------------------------------
+/* ==========================================================================
  * Packet decoding
- * -------------------------------------------------------------------------- */
+ * ========================================================================== */
 
+/**
+ * @brief  Decode the raw 3-bit ACK.
+ *
+ * @param[in] ack  Raw 3-bit ACK from the target.
+ *
+ * @retval SWD_STATUS_OK      ACK is OK.
+ * @retval SWD_STATUS_WAIT    ACK is WAIT.
+ * @retval SWD_STATUS_FAULT   ACK is FAULT.
+ * @retval SWD_STATUS_NO_ACK  Any other value (0x7, 0x0, others).
+ */
 SWD_Status_t SWD_Protocol_DecodeAck(uint8_t ack)
 {
     switch (ack)
@@ -138,12 +207,41 @@ SWD_Status_t SWD_Protocol_DecodeAck(uint8_t ack)
 }
 
 
+/**
+ * @brief  Tell whether this ACK is followed by a data phase.
+ *
+ * @param[in] ack  Raw 3-bit ACK from the target.
+ *
+ * @retval true   ACK is OK, a data phase follows.
+ * @retval false  Any other ACK, no data phase.
+ */
 bool SWD_Protocol_AckHasDataPhase(uint8_t ack)
 {
     return (ack == SWD_ACK_OK);
 }
 
 
+/**
+ * @brief  Check a received packet.
+ *
+ * Steps:
+ *   1. Decode the ACK. Anything other than OK is returned as is.
+ *   2. For reads, check the data parity.
+ *   3. For reads, copy the data to @p data (if @p data is not NULL).
+ *
+ * For writes only the ACK is checked.
+ *
+ * @param[in]  read  true if the transfer was a read.
+ * @param[in]  rx    Raw packet received from the target.
+ * @param[out] data  Receives the data word on success. May be NULL.
+ *
+ * @retval SWD_STATUS_OK      ACK is OK and, for reads, parity is correct.
+ * @retval SWD_STATUS_PARAM   @p rx is NULL.
+ * @retval SWD_STATUS_WAIT    ACK is WAIT.
+ * @retval SWD_STATUS_FAULT   ACK is FAULT.
+ * @retval SWD_STATUS_NO_ACK  ACK is not a valid value.
+ * @retval SWD_STATUS_PARITY  Read data parity does not match.
+ */
 SWD_Status_t SWD_Protocol_DecodePacket(bool read, const SWD_RxPacket_t *rx,
                                        uint32_t *data)
 {
@@ -177,10 +275,18 @@ SWD_Status_t SWD_Protocol_DecodePacket(bool read, const SWD_RxPacket_t *rx,
 }
 
 
-/* --------------------------------------------------------------------------
+/* ==========================================================================
  * Fixed sequences
- * -------------------------------------------------------------------------- */
+ * ========================================================================== */
 
+/**
+ * @brief  Get the connect sequence.
+ *
+ * @param[out] count  Receives the number of entries in the table.
+ *                    May be NULL, in which case it is not written.
+ *
+ * @return Pointer to the static connect sequence table.
+ */
 const SWD_Sequence_t *SWD_Protocol_GetConnectSequence(uint8_t *count)
 {
     if (count != NULL)

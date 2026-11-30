@@ -1,12 +1,19 @@
-
 /**
  * @file    swd_phy.c
- * @brief   Optimized SWD physical layer for STM32G431.
+ * @brief   SWD physical layer for STM32G431 (bit-banged). API: see swd_phy.h.
+ *
+ * Optimised for speed: direct GPIO register access (BSRR, IDR, MODER), no
+ * generic GPIO driver calls and no timer. The clock speed is set by a nop loop,
+ * so it depends on the CPU clock, the compiler optimisation level and the GPIO
+ * speed setting.
+ *
+ * Every clock cycle starts and ends with SWCLK LOW.
  */
 
 #include "swd_phy.h"
 #include "board.h"
 #include "cdefs/cdefs.h"
+
 
 /* --------------------------------------------------------------------------
  * Configuration
@@ -14,33 +21,43 @@
 
 #define SWD_PHY_LINE_RESET_CYCLES    56U
 
+/*
+ * Nop loops per half clock period (SWCLK low phase and high phase each).
+ * Larger value = slower SWCLK. Can be overridden from the build flags.
+ */
 #ifndef SWD_PHY_HALF_PERIOD_LOOPS
 #define SWD_PHY_HALF_PERIOD_LOOPS    2U
 #endif
 
+
+/* --------------------------------------------------------------------------
+ * Pin masks (derived from board.h)
+ * -------------------------------------------------------------------------- */
+
 #define SWD_SWCLK_MASK               (1UL << SWD_SWCLK_PIN)
 #define SWD_SWDIO_MASK               (1UL << SWD_SWDIO_PIN)
 
+/* MODER holds two bits per pin: 00 = input, 01 = output. */
 #define SWD_SWDIO_MODE_SHIFT         (SWD_SWDIO_PIN * 2U)
 #define SWD_SWDIO_MODE_MASK          (3UL << SWD_SWDIO_MODE_SHIFT)
-#define SWD_SWDIO_OUTPUT_MODE       (1UL << SWD_SWDIO_MODE_SHIFT)
+#define SWD_SWDIO_OUTPUT_MODE        (1UL << SWD_SWDIO_MODE_SHIFT)
+
 
 /* --------------------------------------------------------------------------
- * Private helpers
+ * Private helpers: timing and pins
  * -------------------------------------------------------------------------- */
 
+/* Half clock period. */
 static inline void SWD_PHY_Delay(void)
 {
-    for ( uint32_t i = 0U;
-         i < SWD_PHY_HALF_PERIOD_LOOPS;
-         i++)
+    for (uint32_t i = 0U; i < SWD_PHY_HALF_PERIOD_LOOPS; i++)
     {
         __asm volatile ("nop");
     }
 }
 
 
-/* Direct GPIO register access: no generic GPIO driver overhead. */
+/* BSRR: lower half sets the pin, upper half (shifted by 16) clears it. */
 
 static inline void SWD_PHY_WriteSWCLK(bool state)
 {
@@ -74,9 +91,7 @@ static inline bool SWD_PHY_ReadSWDIO(void)
 }
 
 
-/*
- * Load output level before enabling the output driver.
- */
+/* Load the output level first, then enable the driver (no glitch on the line). */
 static inline void SWD_PHY_SetSWDIOOutput(bool level)
 {
     SWD_PHY_WriteSWDIO(level);
@@ -94,14 +109,12 @@ static inline void SWD_PHY_SetSWDIOInput(void)
 
 
 /* --------------------------------------------------------------------------
- * Bit operations
+ * Private helpers: clock and bits
  * -------------------------------------------------------------------------- */
 
 /*
- * Host -> target.
- *
- * SWCLK is already LOW when this function starts.
- * Therefore, an additional LOW write is unnecessary.
+ * Host -> target. SWDIO is set first, then SWCLK pulses high and low.
+ * SWCLK is already LOW when this function starts, so no extra LOW write.
  */
 static inline void SWD_PHY_WriteBit(bool bit)
 {
@@ -116,9 +129,8 @@ static inline void SWD_PHY_WriteBit(bool bit)
 
 
 /*
- * Target -> host.
- *
- * Sample SWDIO during the LOW phase, before rising edge.
+ * Target -> host. SWDIO is sampled while SWCLK is still LOW, just before the
+ * rising edge, then SWCLK pulses high and low.
  */
 static inline bool SWD_PHY_ReadBit(void)
 {
@@ -137,10 +149,7 @@ static inline bool SWD_PHY_ReadBit(void)
 }
 
 
-/*
- * One full clock cycle.
- * SWCLK is already LOW when this function starts.
- */
+/* One full clock cycle without touching SWDIO. SWCLK is LOW before and after. */
 static inline void SWD_PHY_ClockPulse(void)
 {
     SWD_PHY_Delay();
@@ -205,9 +214,7 @@ void SWD_PHY_LineReset(void)
 {
     SWD_PHY_SetSWDIOOutput(true);
 
-    for (uint32_t i = 0U;
-         i < SWD_PHY_LINE_RESET_CYCLES;
-         i++)
+    for (uint32_t i = 0U; i < SWD_PHY_LINE_RESET_CYCLES; i++)
     {
         SWD_PHY_ClockPulse();
     }

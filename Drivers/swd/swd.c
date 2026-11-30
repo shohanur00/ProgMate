@@ -1,3 +1,8 @@
+/**
+ * @file    swd.c
+ * @brief   SWD transfer engine. See swd.h for the API description.
+ */
+
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -14,7 +19,36 @@
  * Policy
  * -------------------------------------------------------------------------- */
 
-#define SWD_WAIT_RETRIES    32U
+#define SWD_WAIT_RETRIES                 32U
+#define SWD_POWERUP_TIMEOUT_POLLS        1000U
+
+
+/* --------------------------------------------------------------------------
+ * DP CTRL/STAT register definitions
+ * -------------------------------------------------------------------------- */
+
+#define SWD_DP_REG_CTRL_STAT             0x04U
+
+#define SWD_CTRL_STAT_CDBGPWRUPREQ       (1UL << 28U)
+#define SWD_CTRL_STAT_CDBGPWRUPACK       (1UL << 29U)
+
+#define SWD_CTRL_STAT_CSYSPWRUPREQ       (1UL << 30U)
+#define SWD_CTRL_STAT_CSYSPWRUPACK       (1UL << 31U)
+
+#define SWD_CTRL_STAT_POWER_REQ_MASK     \
+    (SWD_CTRL_STAT_CDBGPWRUPREQ | SWD_CTRL_STAT_CSYSPWRUPREQ)
+
+#define SWD_CTRL_STAT_POWER_ACK_MASK     \
+    (SWD_CTRL_STAT_CDBGPWRUPACK | SWD_CTRL_STAT_CSYSPWRUPACK)
+
+
+/* --------------------------------------------------------------------------
+ * Cortex-M system reset definitions
+ * -------------------------------------------------------------------------- */
+
+#define SWD_SCB_AIRCR_ADDR               0xE000ED0CU
+#define SWD_SCB_AIRCR_VECTKEY            0x05FA0000UL
+#define SWD_SCB_AIRCR_SYSRESETREQ        (1UL << 2U)
 
 
 /* --------------------------------------------------------------------------
@@ -164,30 +198,8 @@ SWD_Status_t SWD_ReadDPIDCODE(uint32_t *idcode)
 
 
 /* --------------------------------------------------------------------------
- * DP CTRL/STAT register definitions
- * -------------------------------------------------------------------------- */
-
-#define SWD_DP_REG_CTRL_STAT             0x04U
-
-#define SWD_CTRL_STAT_CDBGPWRUPREQ       (1UL << 28U)
-#define SWD_CTRL_STAT_CDBGPWRUPACK       (1UL << 29U)
-
-#define SWD_CTRL_STAT_CSYSPWRUPREQ       (1UL << 30U)
-#define SWD_CTRL_STAT_CSYSPWRUPACK       (1UL << 31U)
-
-#define SWD_CTRL_STAT_POWER_REQ_MASK     \
-    (SWD_CTRL_STAT_CDBGPWRUPREQ | SWD_CTRL_STAT_CSYSPWRUPREQ)
-
-#define SWD_CTRL_STAT_POWER_ACK_MASK     \
-    (SWD_CTRL_STAT_CDBGPWRUPACK | SWD_CTRL_STAT_CSYSPWRUPACK)
-
-#define SWD_POWERUP_TIMEOUT_POLLS        1000U
-
-
-/* --------------------------------------------------------------------------
  * Request Debug and System Power
  * -------------------------------------------------------------------------- */
-
 
 SWD_Status_t SWD_RequestDebugSystemPower(void)
 {
@@ -237,10 +249,6 @@ SWD_Status_t SWD_TargetHardwareReset(void)
     return SWD_STATUS_OK;
 }
 
-
-#define SWD_SCB_AIRCR_ADDR         0xE000ED0CU
-#define SWD_SCB_AIRCR_VECTKEY      0x05FA0000UL
-#define SWD_SCB_AIRCR_SYSRESETREQ  (1UL << 2U)
 
 SWD_Status_t SWD_RequestSystemReset(void)
 {

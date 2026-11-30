@@ -1,28 +1,154 @@
 #ifndef SWD_FLASH_H
 #define SWD_FLASH_H
 
+/**
+ * @file    swd_flash.h
+ * @brief   STM32G0 Flash driver over SWD MEM-AP.
+ *
+ * Runs on the programmer and controls the Flash controller of the target
+ * (base 0x40022000) through MEM-AP reads and writes. It does not touch any
+ * programmer peripheral.
+ *
+ * Preconditions for every function in this module:
+ *   1. DPIDR has been read (first access after the line reset).
+ *   2. Debug and System power-up has been requested and acknowledged.
+ *   3. SWD_Mem_Init() has been called.
+ *   4. The target core is halted.
+ *
+ * Typical programming sequence:
+ *   SWD_Flash_Unlock();
+ *   SWD_Flash_MassErase();
+ *   SWD_Flash_Program(...);      (one or more calls)
+ *   SWD_Flash_Lock();
+ *   SWD_Flash_Verify(...);
+ *
+ * Target limits (temporary):
+ *   - STM32G030F6, Flash 0x08000000 .. 0x08007FFF (32 KB), hardcoded in
+ *     swd_flash.c until a target abstraction layer exists.
+ *   - Any address range outside this Flash is rejected with
+ *     SWD_STATUS_INVALID_PARAM before anything is written.
+ *
+ * Common status codes (see swd_types.h for the complete list):
+ *   SWD_STATUS_OK             operation completed
+ *   SWD_STATUS_INVALID_PARAM  NULL pointer, bad alignment, or range outside Flash
+ *   SWD_STATUS_FAULT          Flash locked, or the controller reported an error flag
+ *   SWD_STATUS_WAIT           Flash controller busy at the start of the operation
+ *   SWD_STATUS_TIMEOUT        controller still busy after the polling limit
+ *   Any SWD transfer error (NO_ACK, PARITY, ...) is passed through unchanged.
+ */
+
 #include <stdint.h>
 #include "../swd_types.h"
 
-/*
- * STM32G0 Flash driver over MEM-AP.
- * Precondition: DPIDR read, power-up, SWD_Mem_Init() done, core halted.
- */
 
+/* --------------------------------------------------------------------------
+ * Lock / unlock
+ * -------------------------------------------------------------------------- */
+
+/**
+ * @brief  Unlock the Flash controller (key sequence on FLASH_KEYR).
+ *
+ * Does nothing if the controller is already unlocked. A wrong key sequence
+ * keeps the controller locked until the next reset, so exactly two keys are
+ * written.
+ *
+ * @retval SWD_STATUS_OK        unlocked (or already unlocked)
+ * @retval SWD_STATUS_HW_ERROR  the LOCK bit is still set after the key sequence
+ */
 SWD_Status_t SWD_Flash_Unlock(void);
+
+/**
+ * @brief  Lock the Flash controller again (sets the LOCK bit).
+ *
+ * Call this after programming, also on the error path, so the target Flash is
+ * not left writable.
+ */
 SWD_Status_t SWD_Flash_Lock(void);
 
-/* Mass erase (Flash must be unlocked). */
+
+/* --------------------------------------------------------------------------
+ * Erase
+ * -------------------------------------------------------------------------- */
+
+/**
+ * @brief  Erase the whole user Flash.
+ *
+ * The Flash must be unlocked. Stale status flags are cleared first. On return
+ * the erase-request bit is cleared again, also after an error.
+ *
+ * @retval SWD_STATUS_OK       erase finished without error flags
+ * @retval SWD_STATUS_FAULT    Flash locked, or an error flag was set
+ * @retval SWD_STATUS_WAIT     controller was already busy
+ * @retval SWD_STATUS_TIMEOUT  controller did not become idle in time
+ */
 SWD_Status_t SWD_Flash_MassErase(void);
 
-/* address 8-byte aligned, words must be even. Flash must be unlocked and blank. */
+
+/* --------------------------------------------------------------------------
+ * Program
+ * -------------------------------------------------------------------------- */
+
+/**
+ * @brief  Program words into erased Flash.
+ *
+ * The Flash is programmed in aligned 64-bit double-words. A double-word whose
+ * two words are both 0xFFFFFFFF is skipped, because erased Flash already reads
+ * as 0xFF. Use SWD_Flash_Verify() afterwards to confirm the result.
+ *
+ * @param address  start address in Flash, must be 8-byte aligned
+ * @param data     words to program (little-endian, as read by the target)
+ * @param words    number of 32-bit words, must be even
+ *
+ * Preconditions: Flash unlocked and the target area erased (blank).
+ *
+ * @retval SWD_STATUS_OK            all double-words programmed
+ * @retval SWD_STATUS_INVALID_PARAM NULL data, bad alignment, odd word count, or
+ *                                  range outside Flash
+ * @retval SWD_STATUS_FAULT         Flash locked, or a programming error flag
+ *                                  was set (the double-word is not retried)
+ * @retval SWD_STATUS_WAIT          controller was already busy
+ * @retval SWD_STATUS_TIMEOUT       controller did not become idle in time
+ */
 SWD_Status_t SWD_Flash_Program(uint32_t address, const uint32_t *data, uint32_t words);
 
-/* *mismatches = number of words that differ from data. */
+
+/* --------------------------------------------------------------------------
+ * Verify / blank check
+ * -------------------------------------------------------------------------- */
+
+/**
+ * @brief  Compare Flash contents with a buffer.
+ *
+ * Reads the target Flash with block transfers. Works with the Flash locked.
+ *
+ * @param address     start address in Flash, must be 4-byte aligned
+ * @param data        expected contents
+ * @param words       number of 32-bit words to compare
+ * @param mismatches  [out] number of words that differ from data
+ *
+ * A mismatch is not an error: the function returns SWD_STATUS_OK and the
+ * caller must check *mismatches. It is only valid when the status is OK.
+ *
+ * @retval SWD_STATUS_OK            comparison finished
+ * @retval SWD_STATUS_INVALID_PARAM NULL pointer or range outside Flash
+ * @retval other                    SWD transfer error while reading
+ */
 SWD_Status_t SWD_Flash_Verify(uint32_t address, const uint32_t *data,
                               uint32_t words, uint32_t *mismatches);
 
-/* *non_blank = number of words that are not 0xFFFFFFFF. */
+/**
+ * @brief  Count the words that are not erased.
+ *
+ * @param address    start address in Flash, must be 4-byte aligned
+ * @param words      number of 32-bit words to check
+ * @param non_blank  [out] number of words that are not 0xFFFFFFFF
+ *
+ * Valid only when the returned status is SWD_STATUS_OK.
+ *
+ * @retval SWD_STATUS_OK            check finished
+ * @retval SWD_STATUS_INVALID_PARAM NULL pointer or range outside Flash
+ * @retval other                    SWD transfer error while reading
+ */
 SWD_Status_t SWD_Flash_BlankCheck(uint32_t address, uint32_t words, uint32_t *non_blank);
 
 #endif /* SWD_FLASH_H */
