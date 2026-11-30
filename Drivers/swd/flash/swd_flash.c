@@ -196,25 +196,45 @@ SWD_Status_t SWD_Flash_MassErase(void)
  * -------------------------------------------------------------------------- */
 
 /* One aligned 64-bit double-word. The two words are written back to back. */
-static SWD_Status_t Flash_ProgramDW(uint32_t address, uint32_t lo, uint32_t hi)
+static SWD_Status_t Flash_ProgramDW(uint32_t address,
+                                   uint32_t lo,
+                                   uint32_t hi)
 {
     SWD_Status_t status;
     uint32_t sr = 0U;
 
+    /* STM32G0 Flash programming requires an aligned double-word. */
+    const uint32_t data[2] = { lo, hi };
+
     status = SWD_Mem_Write32(G0F_REG_CR, G0F_CR_PG);
-    if (status != SWD_STATUS_OK) { return status; }
 
-    status = SWD_Mem_Write32(address, lo);
-    if (status == SWD_STATUS_OK) { status = SWD_Mem_Write32(address + 4UL, hi); }
-    if (status == SWD_STATUS_OK) { status = Flash_WaitIdle(&sr); }
-
-    if ((status == SWD_STATUS_OK) && ((sr & G0F_SR_ERR_MASK) != 0U))
+    if (status != SWD_STATUS_OK)
     {
-        (void)SWD_Mem_Write32(G0F_REG_SR, sr & G0F_SR_ERR_MASK);
+        return status;
+    }
+
+    /* Write both 32-bit words using one block operation. */
+    status = SWD_Mem_WriteBlock(address, data, 2U);
+
+    if (status == SWD_STATUS_OK)
+    {
+        status = Flash_WaitIdle(&sr);
+    }
+
+    if ((status == SWD_STATUS_OK) &&
+        ((sr & G0F_SR_ERR_MASK) != 0U))
+    {
+        (void)SWD_Mem_Write32(
+            G0F_REG_SR,
+            sr & G0F_SR_ERR_MASK
+        );
+
         status = SWD_STATUS_FAULT;
     }
 
-    (void)SWD_Mem_Write32(G0F_REG_CR, 0U);              /* clear PG, also after an error */
+    /* Always clear PG, including after an error. */
+    (void)SWD_Mem_Write32(G0F_REG_CR, 0U);
+
     return status;
 }
 

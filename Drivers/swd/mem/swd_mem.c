@@ -12,6 +12,11 @@
 #define AP_REG_TAR       0x04U
 #define AP_REG_DRW       0x0CU
 
+#define MEMAP_CSW_32BIT     0x23000002UL
+#define MEMAP_CSW_32BIT_INC (MEMAP_CSW_32BIT | (1UL << 4U))
+
+#define MEMAP_AUTOINC_BLOCK 0x400UL
+
 /* 32-bit access, no auto-increment. Prot bits as commonly used for Cortex-M. */
 #define MEMAP_CSW_32BIT  0x23000002UL
 
@@ -19,9 +24,8 @@
 SWD_Status_t SWD_Mem_Init(void)
 {
     SWD_Status_t status;
-    uint32_t csw = MEMAP_CSW_32BIT;
+    uint32_t csw = MEMAP_CSW_32BIT_INC;
 
-    /* APSEL = 0, APBANKSEL = 0 (CSW, TAR, DRW are all in bank 0). */
     status = SWD_WriteDPRegister(DP_REG_SELECT, 0x00000000UL);
     if (status != SWD_STATUS_OK)
     {
@@ -88,11 +92,11 @@ static SWD_Status_t Mem_ReadChunk(uint32_t address, uint32_t *buffer, uint32_t w
 }
 
 
-SWD_Status_t SWD_Mem_ReadBlock(uint32_t address, uint32_t *buffer, uint32_t words)
+SWD_Status_t SWD_Mem_ReadBlock(uint32_t address,
+                               uint32_t *buffer,
+                               uint32_t words)
 {
     SWD_Status_t status;
-    SWD_Status_t restore;
-    uint32_t csw;
 
     if ((buffer == NULL) || ((address & 3UL) != 0U))
     {
@@ -104,28 +108,27 @@ SWD_Status_t SWD_Mem_ReadBlock(uint32_t address, uint32_t *buffer, uint32_t word
         return SWD_STATUS_OK;
     }
 
-    csw = MEMAP_CSW_32BIT_INC;
-    status = SWD_Transfer(true, false, AP_REG_CSW, &csw);
-    if (status != SWD_STATUS_OK) { return status; }
-
     while (words > 0U)
     {
-        uint32_t to_boundary = (MEMAP_AUTOINC_BLOCK - (address & (MEMAP_AUTOINC_BLOCK - 1UL))) / 4UL;
-        uint32_t chunk       = (words < to_boundary) ? words : to_boundary;
+        uint32_t to_boundary =
+            (MEMAP_AUTOINC_BLOCK -
+            (address & (MEMAP_AUTOINC_BLOCK - 1UL))) / 4UL;
+
+        uint32_t chunk = (words < to_boundary) ? words : to_boundary;
 
         status = Mem_ReadChunk(address, buffer, chunk);
-        if (status != SWD_STATUS_OK) { break; }
+
+        if (status != SWD_STATUS_OK)
+        {
+            return status;
+        }
 
         address += chunk * 4UL;
         buffer  += chunk;
         words   -= chunk;
     }
 
-    /* Always go back to single-access mode, which Read32/Write32 expect. */
-    csw = MEMAP_CSW_32BIT;
-    restore = SWD_Transfer(true, false, AP_REG_CSW, &csw);
-
-    return (status != SWD_STATUS_OK) ? status : restore;
+    return SWD_STATUS_OK;
 }
 
 
@@ -144,4 +147,78 @@ SWD_Status_t SWD_Mem_Write32(uint32_t address, uint32_t value)
 
     /* Writes are posted too: reading RDBUFF waits for the write and reports its status. */
     return SWD_ReadDPRegister(DP_REG_RDBUFF, &dummy);
+}
+
+
+SWD_Status_t SWD_Mem_WriteBlock(uint32_t address,
+                                const uint32_t *buffer,
+                                uint32_t words)
+{
+    SWD_Status_t status;
+    uint32_t dummy = 0U;
+
+    if ((buffer == NULL) || ((address & 3UL) != 0U))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    if (words == 0U)
+    {
+        return SWD_STATUS_OK;
+    }
+
+    /* Prevent address overflow while processing the requested range. */
+    if ((words - 1U) > ((UINT32_MAX - address) / 4UL))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    while (words > 0U)
+    {
+        uint32_t tar = address;
+
+        uint32_t to_boundary =
+            (MEMAP_AUTOINC_BLOCK -
+            (address & (MEMAP_AUTOINC_BLOCK - 1UL))) / 4UL;
+
+        uint32_t chunk = (words < to_boundary) ? words : to_boundary;
+
+        /* Set the starting target address for this chunk. */
+        status = SWD_Transfer(true, false, AP_REG_TAR, &tar);
+
+        if (status != SWD_STATUS_OK)
+        {
+            return status;
+        }
+
+        /* Write consecutive words through DRW. */
+        for (uint32_t i = 0U; i < chunk; i++)
+        {
+            uint32_t data = buffer[i];
+
+            status = SWD_Transfer(true, false, AP_REG_DRW, &data);
+
+            if (status != SWD_STATUS_OK)
+            {
+                return status;
+            }
+        }
+
+        /*
+         * AP writes are posted.
+         * RDBUFF flushes the final pending write and reports its status.
+         */
+        status = SWD_ReadDPRegister(DP_REG_RDBUFF, &dummy);
+
+        if (status != SWD_STATUS_OK)
+        {
+            return status;
+        }
+
+        address += chunk * 4UL;
+        buffer  += chunk;
+        words   -= chunk;
+    }
+
+    return SWD_STATUS_OK;
 }
