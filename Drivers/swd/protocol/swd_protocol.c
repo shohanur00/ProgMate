@@ -159,14 +159,14 @@ uint8_t SWD_Protocol_PackRequest(const SWD_Request_t *req)
  * @param[out] tx    Packet to fill.
  *
  * @retval SWD_STATUS_OK     Packet built.
- * @retval SWD_STATUS_PARAM  @p tx is NULL.
+ * @retval SWD_STATUS_INVALID_PARAM  @p tx is NULL.
  */
 SWD_Status_t SWD_Protocol_BuildPacket(bool ap, bool read, uint8_t addr,
                                       uint32_t data, SWD_TxPacket_t *tx)
 {
     if (tx == NULL)
     {
-        return SWD_STATUS_PARAM;
+        return SWD_STATUS_INVALID_PARAM;
     }
 
     tx->request.ap     = ap;
@@ -236,7 +236,7 @@ bool SWD_Protocol_AckHasDataPhase(uint8_t ack)
  * @param[out] data  Receives the data word on success. May be NULL.
  *
  * @retval SWD_STATUS_OK      ACK is OK and, for reads, parity is correct.
- * @retval SWD_STATUS_PARAM   @p rx is NULL.
+ * @retval SWD_STATUS_INVALID_PARAM   @p rx is NULL.
  * @retval SWD_STATUS_WAIT    ACK is WAIT.
  * @retval SWD_STATUS_FAULT   ACK is FAULT.
  * @retval SWD_STATUS_NO_ACK  ACK is not a valid value.
@@ -249,7 +249,7 @@ SWD_Status_t SWD_Protocol_DecodePacket(bool read, const SWD_RxPacket_t *rx,
 
     if (rx == NULL)
     {
-        return SWD_STATUS_PARAM;
+        return SWD_STATUS_INVALID_PARAM;
     }
 
     status = SWD_Protocol_DecodeAck(rx->ack);
