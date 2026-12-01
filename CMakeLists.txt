@@ -262,6 +262,7 @@ else()
     Drivers/swd/protocol/swd_protocol.c
     Drivers/swd/test/swd_test.c
     Drivers/swd/swd.c
+    Drivers/target/cortex_m/cortex_m_core.c
     Drivers/swd/test/swd_phy_test.c
     Drivers/swd/mem/swd_mem.c
     Drivers/swd/flash/swd_flash.c
