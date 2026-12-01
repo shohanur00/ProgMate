@@ -50,10 +50,10 @@ SWD_Status_t SWD_Mem_Init(void);
 /**
  * @brief  Read one 32-bit word.
  *
- * @param address  target address; must be 4-byte aligned (not checked here)
+ * @param address  target address; must be 4-byte aligned
  * @param value    [out] word read; valid only when the status is OK
  *
- * @retval SWD_STATUS_INVALID_PARAM  value is NULL
+ * @retval SWD_STATUS_INVALID_PARAM  value is NULL or address is not aligned
  */
 SWD_Status_t SWD_Mem_Read32(uint32_t address, uint32_t *value);
 
@@ -81,7 +81,7 @@ SWD_Status_t SWD_Mem_Write32(uint32_t address, uint32_t value);
  * @param buffer   [out] receives 'words' words
  * @param words    number of words; 0 returns OK without any transfer
  *
- * @retval SWD_STATUS_INVALID_PARAM  buffer is NULL or address is not aligned
+ * @retval SWD_STATUS_INVALID_PARAM  buffer is NULL, address is not aligned, or the range would wrap past 0xFFFFFFFF
  *
  * On an error the buffer content is undefined.
  */
