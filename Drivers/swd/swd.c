@@ -265,19 +265,7 @@ SWD_Status_t SWD_RequestSystemReset(void)
 
 SWD_Status_t SWD_LineReset(void)
 {
-    SWD_Status_t status;
+    SWD_PHY_LineReset();
 
-    // SWD_SetDataOutput();
-
-    // SWD_WriteClockCycles(1U, 56U);
-
-    // SWD_WriteBits(0xE79EU, 16U);
-
-    // SWD_WriteClockCycles(1U, 56U);
-
-    // SWD_SetDataInput();
-
-    status = SWD_ReadDPIDCODE(NULL); /* Adapt to your API */
-
-    return status;
+    return SWD_STATUS_OK;
 }
