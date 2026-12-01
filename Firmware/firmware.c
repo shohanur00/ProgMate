@@ -9,6 +9,7 @@
 #include "version.h"
 #include "swd/physical_layer/swd_phy.h"
 #include "swd/swd.h"
+#include "target/cortex_m/cortex_m_core.h"
 #include "swd/test/swd_test.h"
 #include <stdbool.h>
 #include "swd/test/swd_flash_test.h"
@@ -42,7 +43,7 @@ void Firmware_Setup(void)
     TimeCore_StartTimer(LED_timer);
     TimeCore_StartTimer(Target_Reset_timer);
 
-    SWD_RequestSystemReset();
+    CortexM_RequestSystemReset();
     SWD_FlashTestImage();
     // SWD_TestProgramImage();
 
@@ -69,7 +70,7 @@ void Firmware_Loop(void)
         // SWD_FlashTestAll();
         // SWD_TestFlashProgram();
         // SWD_FlashTestSafe();
-        // SWD_RequestSystemReset();
+        // CortexM_RequestSystemReset();
     }
 
     if(TimeCore_ContinousExpiredEvent(Target_Reset_timer))
