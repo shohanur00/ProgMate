@@ -168,14 +168,11 @@ SWD_Status_t SWD_RequestSystemReset(void);
 
 
 /**
- * @brief Perform a line reset (currently not working, see warning).
+ * @brief Send an SWD line reset.
  *
- * @warning The line reset code is commented out in swd.c. The function
- *          calls SWD_ReadDPIDCODE(NULL), which returns
- *          SWD_STATUS_INVALID_PARAM immediately. No line reset is sent, so
- *          this function always returns SWD_STATUS_INVALID_PARAM.
+ * Drives SWDIO high for at least 50 SWCLK cycles using the PHY layer.
  *
- * @return Always SWD_STATUS_INVALID_PARAM.
+ * @return SWD_STATUS_OK after the reset clocks have been generated.
  */
 SWD_Status_t SWD_LineReset(void);
 
