@@ -28,9 +28,8 @@
  * @brief  Initialize the PHY.
  *
  * @retval SWD_STATUS_OK     PHY initialized.
- * @retval SWD_STATUS_PARAM  SWD_PHY_Init() reported failure.
+ * @retval SWD_STATUS_HW_ERROR  SWD_PHY_Init() reported failure.
  *
- * @note   The failure code is SWD_STATUS_PARAM, not SWD_STATUS_HW_ERROR.
  */
 SWD_Status_t SWD_Init(void);
 
@@ -62,7 +61,7 @@ SWD_Status_t SWD_Connect(void);
  *                      Must not be NULL.
  *
  * @retval SWD_STATUS_OK      Transfer completed.
- * @retval SWD_STATUS_PARAM   @p data is NULL.
+ * @retval SWD_STATUS_INVALID_PARAM  @p data is NULL.
  * @retval SWD_STATUS_WAIT    Target kept answering WAIT, retries exhausted.
  * @retval SWD_STATUS_FAULT   Target answered FAULT.
  * @retval SWD_STATUS_NO_ACK  ACK was not valid.
@@ -113,20 +112,6 @@ SWD_Status_t SWD_ReadDPRegister(uint8_t address, uint32_t *data);
 SWD_Status_t SWD_WriteDPRegister(uint8_t address, uint32_t data);
 
 
-/**
- * @brief Read the Debug Port Identification Register.
- *
- * @note  Duplicate declaration of SWD_ReadDPIDCODE (see above).
- *
- * @param[out] idcode  Receives the DP IDCODE. Must not be NULL.
- *
- * @retval SWD_STATUS_OK             Read completed.
- * @retval SWD_STATUS_INVALID_PARAM  @p idcode is NULL.
- * @retval other                     Any error status from SWD_Transfer().
- */
-SWD_Status_t SWD_ReadDPIDCODE(uint32_t *idcode);
-
-
 /* ==========================================================================
  * Power and reset control
  * ========================================================================== */
@@ -153,18 +138,6 @@ SWD_Status_t SWD_RequestDebugSystemPower(void);
  * @return Always SWD_STATUS_OK.
  */
 SWD_Status_t SWD_TargetHardwareReset(void);
-
-
-/**
- * @brief Request a system reset on the target.
- *
- * Writes VECTKEY | SYSRESETREQ to the Cortex-M AIRCR register (0xE000ED0C)
- * with SWD_Mem_Write32().
- *
- * @return SWD_STATUS_OK on success, otherwise an error status
- *         from SWD_Mem_Write32().
- */
-SWD_Status_t SWD_RequestSystemReset(void);
 
 
 /**
