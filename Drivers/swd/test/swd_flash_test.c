@@ -68,7 +68,6 @@ static const char *StatusName(SWD_Status_t status)
         case SWD_STATUS_TIMEOUT:       return "TIMEOUT";
         case SWD_STATUS_PARAM:         return "PARAM";
         case SWD_STATUS_HW_ERROR:      return "HW_ERROR";
-        case SWD_STATUS_INVALID_PARAM: return "INVALID_PARAM";
         default:                       return "UNKNOWN";
     }
 }
