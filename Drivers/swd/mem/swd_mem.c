@@ -88,11 +88,6 @@ static SWD_Status_t Mem_WriteChunk(uint32_t address, const uint32_t *buffer, uin
     uint32_t tar   = address;
     uint32_t dummy = 0U;
 
-    if ((address & 3UL) != 0U)
-    {
-        return SWD_STATUS_INVALID_PARAM;
-    }
-
     status = SWD_Transfer(true, false, AP_REG_TAR, &tar);
     if (status != SWD_STATUS_OK) { return status; }
 
