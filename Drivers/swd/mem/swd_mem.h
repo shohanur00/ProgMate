@@ -53,7 +53,7 @@ SWD_Status_t SWD_Mem_Init(void);
  * @param address  target address; must be 4-byte aligned
  * @param value    [out] word read; valid only when the status is OK
  *
- * @retval SWD_STATUS_INVALID_PARAM  value is NULL or address is not aligned or address is not aligned
+ * @retval SWD_STATUS_INVALID_PARAM  value is NULL or address is not aligned
  */
 SWD_Status_t SWD_Mem_Read32(uint32_t address, uint32_t *value);
 
