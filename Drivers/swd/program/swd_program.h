@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include "../swd_types.h"
 #include "../../target/target_flash.h"
+#include "../test/target_image.h"
 
 /* --------------------------------------------------------------------------
  * Progress reporting
@@ -48,6 +49,10 @@ typedef void (*SWD_Program_ProgressCb_t)(SWD_Program_Phase_t phase,
  * only after verification completes successfully. SWD_STATUS_OK still requires
  * the caller to check that *mismatches is zero.
  */
+SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
+                                const Target_ImagePackage_t *package,
+                                uint32_t *mismatches);
+
 SWD_Status_t SWD_Program_Image(const Target_Flash_t *target,
                                const uint32_t *image, uint32_t words,
                                uint32_t *mismatches);
