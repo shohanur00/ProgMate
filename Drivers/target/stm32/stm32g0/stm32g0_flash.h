@@ -23,8 +23,8 @@
  *   STM32G0_Flash_Verify(...);
  *
  * Target limits (temporary):
- *   - STM32G030F6, Flash 0x08000000 .. 0x08007FFF (32 KB), hardcoded in
- *     stm32g0_flash.c as a target-specific implementation.
+ *   - STM32G030F6 Flash geometry is defined in stm32g0_target.h and exposed
+ *     to the generic Program Engine through STM32G0_FlashTarget.
  *   - Any address range outside this Flash is rejected with
  *     SWD_STATUS_INVALID_PARAM before anything is written.
  *
