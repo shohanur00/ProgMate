@@ -47,7 +47,7 @@ def require_range(name: str, value: int, maximum: int) -> None:
 def build_header(args: argparse.Namespace, image: bytes) -> bytes:
     package_size = HEADER_SIZE + len(image)
     if package_size > UINT32_MAX:
-        raise ValueError("package is too large for the v1 format")
+        raise ValueError("package is too large for the v2 format")
 
     flags = FLAG_RAW_BINARY
     if args.verify:

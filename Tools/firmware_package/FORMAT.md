@@ -17,8 +17,7 @@ Offset 0
 
 Version 2 currently requires `image_offset == header_size == 178` and
 `package_size == image_offset + image_size`. Version 2 adds expected DP/core
-IDs, device/revision IDs, SRAM geometry, and required target capabilities. The image is a raw binary, not an
-ELF or Intel HEX file. Its first byte is programmed at
+IDs, device/revision IDs, SRAM geometry, and required target capabilities. The image is a raw binary, not an ELF or Intel HEX file. Its first byte is programmed at
 `flash_start_address`.
 
 ## Header fields
@@ -34,7 +33,7 @@ All multi-byte integers are little-endian. The C definition is
 | package_size | u32 | Complete package length in bytes |
 | header_crc32 | u32 | CRC-32/IEEE of the header with this field set to zero |
 | image_crc32 | u32 | CRC-32/IEEE of the raw firmware image |
-| image_offset | u32 | Image offset from package start; 136 in v1 |
+| image_offset | u32 | Image offset from package start; 178 in v2 |
 | image_size | u32 | Firmware image length in bytes |
 | target_vendor_id | u16 | ProgMate-defined vendor identifier |
 | target_family_id | u16 | ProgMate-defined MCU family identifier |
@@ -88,6 +87,10 @@ The package reader must reject a package unless all of these checks pass:
    target-ID comparison matches its corresponding masked expected value.
 10. Detected Flash/SRAM geometry is compatible with the package requirements.
 11. The selected target driver provides every bit set in required_capabilities.
+
+Capability bits are defined by TARGET_CAP_* in the C header: SWD, JTAG,
+mass erase, page erase, memory read/write, verify, and UID access. A package
+sets only the capabilities its selected target algorithm actually requires.
 
 A CRC detects accidental corruption; it is not a cryptographic signature and
 does not authenticate the package.
