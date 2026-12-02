@@ -5,7 +5,7 @@
 
 #include "../swd.h"
 #include "../mem/swd_mem.h"
-#include "../flash/swd_flash.h"
+#include "../../target/stm32/stm32g0/stm32g0_flash.h"
 #include "../program/swd_program.h"
 #include "../../target/cortex_m/cortex_m_core.h"
 #include "target_image.h"
@@ -207,45 +207,45 @@ static void Test_Params(void)
 
     LOG_INFO(LOG_MODULE_SWD, "FLASH TEST: --- parameter checks ---");
 
-    (void)SWD_Flash_Lock();     /* so a rejected request cannot touch the Flash */
+    (void)STM32G0_Flash_Lock();     /* so a rejected request cannot touch the Flash */
 
     (void)Expect("program: NULL data",
-                 SWD_Flash_Program(TEST_FLASH_START, NULL, 2U), SWD_STATUS_INVALID_PARAM);
+                 STM32G0_Flash_Program(TEST_FLASH_START, NULL, 2U), SWD_STATUS_INVALID_PARAM);
 
     (void)Expect("program: unaligned (word)",
-                 SWD_Flash_Program(TEST_FLASH_START + 1UL, s_pattern, 2U), SWD_STATUS_INVALID_PARAM);
+                 STM32G0_Flash_Program(TEST_FLASH_START + 1UL, s_pattern, 2U), SWD_STATUS_INVALID_PARAM);
 
     (void)Expect("program: not 8-byte aligned",
-                 SWD_Flash_Program(TEST_FLASH_START + 4UL, s_pattern, 2U), SWD_STATUS_INVALID_PARAM);
+                 STM32G0_Flash_Program(TEST_FLASH_START + 4UL, s_pattern, 2U), SWD_STATUS_INVALID_PARAM);
 
     (void)Expect("program: odd word count",
-                 SWD_Flash_Program(TEST_FLASH_START, s_pattern, 3U), SWD_STATUS_INVALID_PARAM);
+                 STM32G0_Flash_Program(TEST_FLASH_START, s_pattern, 3U), SWD_STATUS_INVALID_PARAM);
 
     (void)Expect("program: address in SRAM",
-                 SWD_Flash_Program(0x20000000UL, s_pattern, 2U), SWD_STATUS_INVALID_PARAM);
+                 STM32G0_Flash_Program(0x20000000UL, s_pattern, 2U), SWD_STATUS_INVALID_PARAM);
 
     (void)Expect("program: just past the end of Flash",
-                 SWD_Flash_Program(TEST_FLASH_START + (TEST_FLASH_WORDS * 4UL), s_pattern, 2U),
+                 STM32G0_Flash_Program(TEST_FLASH_START + (TEST_FLASH_WORDS * 4UL), s_pattern, 2U),
                  SWD_STATUS_INVALID_PARAM);
 
     (void)Expect("verify: too many words",
-                 SWD_Flash_Verify(TEST_FLASH_START, s_pattern, (uint32_t)TEST_FLASH_WORDS + 1U, &count),
+                 STM32G0_Flash_Verify(TEST_FLASH_START, s_pattern, (uint32_t)TEST_FLASH_WORDS + 1U, &count),
                  SWD_STATUS_INVALID_PARAM);
 
     (void)Expect("verify: NULL mismatches",
-                 SWD_Flash_Verify(TEST_FLASH_START, s_pattern, 8U, NULL), SWD_STATUS_INVALID_PARAM);
+                 STM32G0_Flash_Verify(TEST_FLASH_START, s_pattern, 8U, NULL), SWD_STATUS_INVALID_PARAM);
 
     (void)Expect("blank check: below Flash",
-                 SWD_Flash_BlankCheck(TEST_FLASH_START - 4UL, 1U, &count), SWD_STATUS_INVALID_PARAM);
+                 STM32G0_Flash_BlankCheck(TEST_FLASH_START - 4UL, 1U, &count), SWD_STATUS_INVALID_PARAM);
 
     /* Last valid word is readable. */
     (void)Expect("blank check: last valid word",
-                 SWD_Flash_BlankCheck(TEST_FLASH_START + ((TEST_FLASH_WORDS - 1UL) * 4UL), 1U, &count),
+                 STM32G0_Flash_BlankCheck(TEST_FLASH_START + ((TEST_FLASH_WORDS - 1UL) * 4UL), 1U, &count),
                  SWD_STATUS_OK);
 
     /* Valid request while locked: must be refused before any write. */
     (void)Expect("program: refused while locked",
-                 SWD_Flash_Program(TEST_FLASH_START, s_pattern, 8U), SWD_STATUS_FAULT);
+                 STM32G0_Flash_Program(TEST_FLASH_START, s_pattern, 8U), SWD_STATUS_FAULT);
 }
 
 
@@ -255,20 +255,20 @@ static void Test_UnlockLock(void)
 
     LOG_INFO(LOG_MODULE_SWD, "FLASH TEST: --- unlock / lock ---");
 
-    (void)Expect("lock", SWD_Flash_Lock(), SWD_STATUS_OK);
+    (void)Expect("lock", STM32G0_Flash_Lock(), SWD_STATUS_OK);
 
     if (ReadLocked(&locked)) { Check("CR.LOCK set after lock", locked); }
 
-    if (!Expect("unlock", SWD_Flash_Unlock(), SWD_STATUS_OK))
+    if (!Expect("unlock", STM32G0_Flash_Unlock(), SWD_STATUS_OK))
     {
         return;
     }
 
     if (ReadLocked(&locked)) { Check("CR.LOCK clear after unlock", !locked); }
 
-    (void)Expect("unlock again (already unlocked)", SWD_Flash_Unlock(), SWD_STATUS_OK);
+    (void)Expect("unlock again (already unlocked)", STM32G0_Flash_Unlock(), SWD_STATUS_OK);
 
-    (void)Expect("lock again", SWD_Flash_Lock(), SWD_STATUS_OK);
+    (void)Expect("lock again", STM32G0_Flash_Lock(), SWD_STATUS_OK);
 
     if (ReadLocked(&locked)) { Check("CR.LOCK set after second lock", locked); }
 }
@@ -284,23 +284,23 @@ static void Test_Erase(void)
 
     LOG_INFO(LOG_MODULE_SWD, "FLASH TEST: --- mass erase ---");
 
-    (void)SWD_Flash_Lock();
-    (void)Expect("mass erase refused while locked", SWD_Flash_MassErase(), SWD_STATUS_FAULT);
+    (void)STM32G0_Flash_Lock();
+    (void)Expect("mass erase refused while locked", STM32G0_Flash_MassErase(), SWD_STATUS_FAULT);
 
-    if (!Expect("unlock", SWD_Flash_Unlock(), SWD_STATUS_OK)) { return; }
+    if (!Expect("unlock", STM32G0_Flash_Unlock(), SWD_STATUS_OK)) { return; }
 
     t0 = Ticks();
-    if (!Expect("mass erase", SWD_Flash_MassErase(), SWD_STATUS_OK))
+    if (!Expect("mass erase", STM32G0_Flash_MassErase(), SWD_STATUS_OK))
     {
-        (void)SWD_Flash_Lock();
+        (void)STM32G0_Flash_Lock();
         return;
     }
     t1 = Ticks();
 
-    (void)SWD_Flash_Lock();
+    (void)STM32G0_Flash_Lock();
 
     if (Expect("blank check (full Flash)",
-               SWD_Flash_BlankCheck(TEST_FLASH_START, (uint32_t)TEST_FLASH_WORDS, &non_blank),
+               STM32G0_Flash_BlankCheck(TEST_FLASH_START, (uint32_t)TEST_FLASH_WORDS, &non_blank),
                SWD_STATUS_OK))
     {
         t2 = Ticks();
@@ -328,15 +328,15 @@ static void Test_Program32(void)
         return;
     }
 
-    if (!Expect("unlock", SWD_Flash_Unlock(), SWD_STATUS_OK)) { return; }
+    if (!Expect("unlock", STM32G0_Flash_Unlock(), SWD_STATUS_OK)) { return; }
 
     (void)Expect("program 8 words at start of Flash",
-                 SWD_Flash_Program(TEST_FLASH_START, s_pattern, 8U), SWD_STATUS_OK);
+                 STM32G0_Flash_Program(TEST_FLASH_START, s_pattern, 8U), SWD_STATUS_OK);
 
-    (void)SWD_Flash_Lock();
+    (void)STM32G0_Flash_Lock();
 
     if (Expect("verify against the written data",
-               SWD_Flash_Verify(TEST_FLASH_START, s_pattern, 8U, &mismatches), SWD_STATUS_OK))
+               STM32G0_Flash_Verify(TEST_FLASH_START, s_pattern, 8U, &mismatches), SWD_STATUS_OK))
     {
         LOG_INFO(LOG_MODULE_SWD, "FLASH TEST: mismatches = %d", (int)mismatches);
         Check("0 mismatches", mismatches == 0U);
@@ -347,7 +347,7 @@ static void Test_Program32(void)
     corrupted[3] ^= 1UL;
 
     if (Expect("verify against corrupted copy",
-               SWD_Flash_Verify(TEST_FLASH_START, corrupted, 8U, &mismatches), SWD_STATUS_OK))
+               STM32G0_Flash_Verify(TEST_FLASH_START, corrupted, 8U, &mismatches), SWD_STATUS_OK))
     {
         Check("exactly 1 mismatch detected", mismatches == 1U);
     }
@@ -375,16 +375,16 @@ static void Test_ProgramBlock(void)
         s_block[i] = 0xA5000000UL ^ (i * 0x01010101UL);
     }
 
-    if (!Expect("unlock", SWD_Flash_Unlock(), SWD_STATUS_OK)) { return; }
+    if (!Expect("unlock", STM32G0_Flash_Unlock(), SWD_STATUS_OK)) { return; }
 
     t0 = Ticks();
-    (void)Expect("program 256 words", SWD_Flash_Program(TEST_BLOCK_ADDRESS, s_block, TEST_BLOCK_WORDS), SWD_STATUS_OK);
+    (void)Expect("program 256 words", STM32G0_Flash_Program(TEST_BLOCK_ADDRESS, s_block, TEST_BLOCK_WORDS), SWD_STATUS_OK);
     t1 = Ticks();
 
-    (void)SWD_Flash_Lock();
+    (void)STM32G0_Flash_Lock();
 
     if (Expect("verify 256 words",
-               SWD_Flash_Verify(TEST_BLOCK_ADDRESS, s_block, TEST_BLOCK_WORDS, &mismatches), SWD_STATUS_OK))
+               STM32G0_Flash_Verify(TEST_BLOCK_ADDRESS, s_block, TEST_BLOCK_WORDS, &mismatches), SWD_STATUS_OK))
     {
         t2 = Ticks();
         LOG_INFO(LOG_MODULE_SWD, "FLASH TEST: mismatches = %d", (int)mismatches);
