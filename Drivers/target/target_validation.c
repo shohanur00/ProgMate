@@ -69,8 +69,8 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
         (meta->image_size > meta->flash_size_bytes) ||
         (meta->program_unit_bytes == 0U) ||
         ((meta->image_size % meta->program_unit_bytes) != 0U) ||
-        (memchr(meta->firmware_name, '\\0', sizeof(meta->firmware_name)) == NULL) ||
-        (memchr(meta->target_name, '\\0', sizeof(meta->target_name)) == NULL))
+        (memchr(meta->firmware_name, '\0', sizeof(meta->firmware_name)) == NULL) ||
+        (memchr(meta->target_name, '\0', sizeof(meta->target_name)) == NULL))
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
 
     /* header_crc32=0 is allowed for the current in-memory test package. */
