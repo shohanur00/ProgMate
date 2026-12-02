@@ -6,7 +6,7 @@
  * @brief   STM32G0 target descriptor used by the generic SWD Program Engine.
  */
 
-#include "../target_flash.h"
+#include "../../target_flash.h"
 
 /* STM32G030F6: 32 KB user Flash. Keep geometry defined in one place. */
 #define STM32G0_FLASH_START       0x08000000UL
