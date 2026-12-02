@@ -8,6 +8,20 @@
 #include "../../swd/swd_types.h"
 
 /**
+ * @brief Halt the target Cortex-M core through DHCSR.
+ * @note Requires an initialized SWD connection and MEM-AP.
+ * @return SWD status from the underlying memory write.
+ */
+SWD_Status_t CortexM_Halt(void);
+
+/**
+ * @brief Release the target core from debug state through DHCSR.
+ * @note Clears C_DEBUGEN and C_HALT; requires an initialized SWD connection and MEM-AP.
+ * @return SWD status from the underlying memory write.
+ */
+SWD_Status_t CortexM_Run(void);
+
+/**
  * @brief Request a system reset through the Cortex-M SCB AIRCR register.
  * @note Requires an initialized SWD connection and MEM-AP.
  * @return SWD status from the underlying memory write.
