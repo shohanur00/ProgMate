@@ -23,9 +23,12 @@
  * @brief Program an in-memory firmware package after validating its metadata.
  * The package image is not copied; the engine programs directly from its array.
  */
-SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
-                                 const Target_ImagePackage_t *package,
-                                 uint32_t *mismatches)
+SWD_Status_t SWD_Program_PackageWithProgress(
+    const Target_Flash_t *target,
+    const Target_ImagePackage_t *package,
+    uint32_t *mismatches,
+    SWD_Program_ProgressCb_t callback,
+    void *context)
 {
     Target_ValidationReport_t validation;
     SWD_Status_t status;
@@ -33,13 +36,21 @@ SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
     if (mismatches == NULL) return SWD_STATUS_INVALID_PARAM;
     *mismatches = 0xFFFFFFFFUL;
 
-    /* Must pass before Program_Image can unlock or erase the target Flash. */
+    /* Validate all package and silicon data before any destructive operation. */
     status = Target_ValidatePackage(target, package, &validation);
     if (status != SWD_STATUS_OK) return status;
 
-    return SWD_Program_Image(target, package->image,
-                             package->metadata.image_size / sizeof(uint32_t),
-                             mismatches);
+    return SWD_Program_ImageWithProgress(
+        target, package->image,
+        package->metadata.image_size / sizeof(uint32_t),
+        mismatches, callback, context);
+}
+
+SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
+                                 const Target_ImagePackage_t *package,
+                                 uint32_t *mismatches)
+{
+    return SWD_Program_PackageWithProgress(target, package, mismatches, NULL, NULL);
 }
 
 static void Report(SWD_Program_ProgressCb_t cb, void *ctx,

@@ -53,6 +53,13 @@ SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
                                 const Target_ImagePackage_t *package,
                                 uint32_t *mismatches);
 
+SWD_Status_t SWD_Program_PackageWithProgress(
+    const Target_Flash_t *target,
+    const Target_ImagePackage_t *package,
+    uint32_t *mismatches,
+    SWD_Program_ProgressCb_t callback,
+    void *context);
+
 SWD_Status_t SWD_Program_Image(const Target_Flash_t *target,
                                const uint32_t *image, uint32_t words,
                                uint32_t *mismatches);

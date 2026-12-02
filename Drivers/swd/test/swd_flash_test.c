@@ -465,8 +465,8 @@ void SWD_FlashTestImage(void)
     Progress_Start(s_stages, 3U, ProgressSink_Serial, NULL);
 
     t0 = Ticks();
-    status = SWD_Program_ImageWithProgress(&STM32G0_FlashTarget, g_target_image, G_TARGET_IMAGE_WORDS,
-                                           &mismatches, OnProgramProgress, NULL);
+    status = SWD_Program_PackageWithProgress(&STM32G0_FlashTarget, &g_target_package,
+                                              &mismatches, OnProgramProgress, NULL);
     t1 = Ticks();
 
     if (status == SWD_STATUS_OK) { Progress_Finish(); }
