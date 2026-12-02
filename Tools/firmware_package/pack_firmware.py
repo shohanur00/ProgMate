@@ -13,7 +13,6 @@ MAGIC = 0x57464D50  # Little-endian bytes: PMFW
 FORMAT_VERSION = 1
 HEADER_SIZE = 136
 
-PROTOCOL_NONE = 0
 PROTOCOL_SWD = 1
 
 ID_NONE = 0
@@ -29,6 +28,8 @@ FLAG_RAW_BINARY = 1 << 2
 # Drivers/target/package/target_package_format.h.
 HEADER_FORMAT = "<IHHIIIIIHHBBHIIIIIHHHHHI32s24s10s"
 HEADER_CRC_OFFSET = 12
+UINT16_MAX = 0xFFFF
+UINT32_MAX = 0xFFFFFFFF
 
 
 def fixed_string(value: str, length: int, field: str) -> bytes:
@@ -38,8 +39,16 @@ def fixed_string(value: str, length: int, field: str) -> bytes:
     return encoded + bytes(length - len(encoded))
 
 
+def require_range(name: str, value: int, maximum: int) -> None:
+    if not 0 <= value <= maximum:
+        raise ValueError(f"{name} must be in range 0..0x{maximum:X}")
+
+
 def build_header(args: argparse.Namespace, image: bytes) -> bytes:
     package_size = HEADER_SIZE + len(image)
+    if package_size > UINT32_MAX:
+        raise ValueError("package is too large for the v1 format")
+
     flags = FLAG_RAW_BINARY
     if args.verify:
         flags |= FLAG_VERIFY
@@ -52,7 +61,7 @@ def build_header(args: argparse.Namespace, image: bytes) -> bytes:
         HEADER_SIZE,
         package_size,
         0,  # header_crc32: zero while calculating header CRC
-        zlib.crc32(image) & 0xFFFFFFFF,
+        zlib.crc32(image) & UINT32_MAX,
         HEADER_SIZE,  # image_offset
         len(image),
         args.vendor_id,
@@ -80,7 +89,7 @@ def build_header(args: argparse.Namespace, image: bytes) -> bytes:
     if len(header) != HEADER_SIZE:
         raise RuntimeError(f"Internal header size mismatch: {len(header)}")
 
-    header_crc = zlib.crc32(header) & 0xFFFFFFFF
+    header_crc = zlib.crc32(header) & UINT32_MAX
     struct.pack_into("<I", header, HEADER_CRC_OFFSET, header_crc)
     return bytes(header)
 
@@ -120,15 +129,34 @@ def main() -> int:
     image = args.input_bin.read_bytes()
     if not image:
         raise SystemExit("Error: input firmware image is empty")
-    if len(image) > args.flash_size:
-        raise SystemExit("Error: firmware image exceeds target Flash size")
 
-    for field in ("vendor_id", "family_id", "algorithm_id", "flash_start",
-                  "flash_size", "erase_size", "program_unit",
-                  "version_major", "version_minor", "version_patch"):
-        value = getattr(args, field)
-        if value < 0:
-            raise SystemExit(f"Error: {field} cannot be negative")
+    try:
+        require_range("vendor-id", args.vendor_id, UINT16_MAX)
+        require_range("family-id", args.family_id, UINT16_MAX)
+        require_range("algorithm-id", args.algorithm_id, UINT16_MAX)
+        require_range("target-id-value", args.target_id_value, UINT32_MAX)
+        require_range("target-id-mask", args.target_id_mask, UINT32_MAX)
+        require_range("flash-start", args.flash_start, UINT32_MAX)
+        require_range("flash-size", args.flash_size, UINT32_MAX)
+        require_range("erase-size", args.erase_size, UINT32_MAX)
+        require_range("program-unit", args.program_unit, UINT16_MAX)
+        require_range("version-major", args.version_major, UINT16_MAX)
+        require_range("version-minor", args.version_minor, UINT16_MAX)
+        require_range("version-patch", args.version_patch, UINT16_MAX)
+        require_range("build-timestamp", args.build_timestamp, UINT32_MAX)
+        fixed_string(args.firmware_name, 32, "firmware name")
+        fixed_string(args.target_name, 24, "target name")
+    except (ValueError, UnicodeError) as error:
+        raise SystemExit(f"Error: {error}") from error
+
+    if args.flash_size == 0 or len(image) > args.flash_size:
+        raise SystemExit("Error: firmware image exceeds or has no target Flash capacity")
+    if args.flash_start + args.flash_size > UINT32_MAX + 1:
+        raise SystemExit("Error: target Flash address range overflows 32-bit address space")
+    if len(image) > UINT32_MAX - HEADER_SIZE:
+        raise SystemExit("Error: firmware image is too large for the v1 package format")
+    if args.target_id_kind != ID_NONE and args.target_id_mask == 0:
+        raise SystemExit("Error: target ID mask must be non-zero when ID checking is enabled")
 
     header = build_header(args, image)
     args.output_pmfw.parent.mkdir(parents=True, exist_ok=True)
@@ -137,7 +165,7 @@ def main() -> int:
     print(f"Package : {args.output_pmfw}")
     print(f"Size    : {HEADER_SIZE + len(image)} bytes")
     print(f"Image   : {len(image)} bytes")
-    print(f"CRC32   : 0x{zlib.crc32(image) & 0xFFFFFFFF:08X}")
+    print(f"CRC32   : 0x{zlib.crc32(image) & UINT32_MAX:08X}")
     print(f"Header  : {HEADER_SIZE} bytes")
     return 0
 
