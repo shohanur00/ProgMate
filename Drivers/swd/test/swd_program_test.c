@@ -5,13 +5,10 @@
 #include "../program/swd_program.h"
 #include "../swd.h"
 #include "../../target/stm32/stm32g0/stm32g0_target.h"
-#include "target_image.h"
+
 #include "logger/frontend/logger.h"
 
 
-/* Replace with your actual image array */
-extern const uint32_t g_target_image[];
-const uint32_t g_target_image_words = G_TARGET_IMAGE_WORDS;
 
 static bool s_program_test_done = false;
 
@@ -32,8 +29,8 @@ void SWD_TestProgramImage(void)
     LOG_INFO(LOG_MODULE_SWD, "================================");
 
     /* Step 1: Validate image */
-    if ((g_target_image_words == 0U) ||
-        ((g_target_image_words & 1U) != 0U))
+    if ((g_target_package.metadata.image_size == 0U) ||
+        ((g_target_package.metadata.image_size & 7U) != 0U))
     {
         LOG_ERROR(LOG_MODULE_SWD, "Invalid image size");
         return;
@@ -41,8 +38,8 @@ void SWD_TestProgramImage(void)
 
     LOG_INFO(LOG_MODULE_SWD,
              "Image size: %lu bytes (%lu words)",
-             (unsigned long)(g_target_image_words * 4U),
-             (unsigned long)g_target_image_words);
+             (unsigned long)g_target_package.metadata.image_size,
+             (unsigned long)(g_target_package.metadata.image_size / 4U));
 
     /* Step 2: Connect to target */
     status = SWD_Connect();
@@ -66,9 +63,8 @@ void SWD_TestProgramImage(void)
     LOG_INFO(LOG_MODULE_SWD,
              "Programming started (DESTRUCTIVE)");
 
-    status = SWD_Program_Image(&STM32G0_FlashTarget, g_target_image,
-                               g_target_image_words,
-                               &mismatches);
+    status = SWD_Program_Package(&STM32G0_FlashTarget,
+                                  &g_target_package, &mismatches);
 
     if (status != SWD_STATUS_OK)
     {
