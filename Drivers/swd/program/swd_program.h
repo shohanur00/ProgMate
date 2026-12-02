@@ -57,9 +57,8 @@
  * @retval other                     error of the failing phase (Flash locked,
  *                                   FAULT, WAIT, TIMEOUT, SWD transfer error)
  *
- * Warning: the mass erase runs before the image size is checked against the
- * Flash size. An image that is too large erases the target and then fails
- * with INVALID_PARAM. Check the size before calling.
+ * The image size is validated against the currently supported target limit
+ * before the Flash is unlocked or erased.
  */
 SWD_Status_t SWD_Program_Image(const uint32_t *image, uint32_t words, uint32_t *mismatches);
 
@@ -116,13 +115,12 @@ SWD_Status_t SWD_Program_ImageWithProgress(const uint32_t *image, uint32_t words
 /**
  * @brief  Release the halted core and reset the target so it runs the new image.
  *
- * Writes DHCSR to release the core, then requests a system reset through
- * AIRCR. The target resets right after the second write, so its answer may be
- * lost; that result is ignored.
+ * Releases the core through the Cortex-M core-control API, then requests a
+ * system reset through AIRCR. The target resets immediately after the request,
+ * so the reset response may be lost and is intentionally not used as the result.
  *
- * @retval SWD_STATUS_OK  the release was written (the reset request is not
- *                        confirmed)
- * @retval other          the release write failed
+ * @retval SWD_STATUS_OK  the core release succeeded; reset request is issued
+ * @retval other          the core release failed
  */
 SWD_Status_t SWD_Program_RunTarget(void);
 
