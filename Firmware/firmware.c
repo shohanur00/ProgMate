@@ -44,8 +44,7 @@ void Firmware_Setup(void)
     TimeCore_StartTimer(Target_Reset_timer);
 
     CortexM_RequestSystemReset();
-    // SWD_FlashTestPageErase();
-    SWD_FlashTestImage();  // Restore this when testing package programming.
+    SWD_FlashTestImage();  // Tests validated package + generic PAGE ERASE flow.
 
 }
 
