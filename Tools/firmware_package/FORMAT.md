@@ -1,0 +1,103 @@
+# ProgMate Firmware Package (PMFW) — Format v1
+
+A PMFW file is the exact byte sequence intended to be stored in the external SPI
+Flash. Each package is self-contained:
+
+```text
+Offset 0
++--------------------------------------+
+| Target_PackageHeader_t (136 bytes)   |
++--------------------------------------+
+| Raw firmware image                   |
+| image_offset .. image_offset+size    |
++--------------------------------------+
+| Optional future extension area      |
++--------------------------------------+
+```
+
+Version 1 currently requires `image_offset == header_size == 136` and
+`package_size == image_offset + image_size`. The image is a raw binary, not an
+ELF or Intel HEX file. Its first byte is programmed at
+`flash_start_address`.
+
+## Header fields
+
+All multi-byte integers are little-endian. The C definition is
+`Drivers/target/package/target_package_format.h`.
+
+| Field | Type | Meaning |
+|---|---:|---|
+| magic | u32 | `0x57464D50`, bytes `PMFW` |
+| format_version | u16 | Package format version; currently 1 |
+| header_size | u16 | Header length; exactly 136 bytes |
+| package_size | u32 | Complete package length in bytes |
+| header_crc32 | u32 | CRC-32/IEEE of the header with this field set to zero |
+| image_crc32 | u32 | CRC-32/IEEE of the raw firmware image |
+| image_offset | u32 | Image offset from package start; 136 in v1 |
+| image_size | u32 | Firmware image length in bytes |
+| target_vendor_id | u16 | ProgMate-defined vendor identifier |
+| target_family_id | u16 | ProgMate-defined MCU family identifier |
+| target_id_kind | u8 | 0 none, 1 DPIDR, 2 DBGMCU_IDCODE, 255 custom |
+| protocol_id | u8 | 0 none, 1 SWD |
+| algorithm_id | u16 | Target Flash algorithm selector |
+| target_id_value | u32 | Expected target identification value |
+| target_id_mask | u32 | Mask applied when comparing the target ID |
+| flash_start_address | u32 | Target Flash address where image byte 0 is written |
+| flash_size_bytes | u32 | Writable Flash region capacity |
+| erase_unit_bytes | u32 | Target erase unit; 0 if not specified |
+| program_unit_bytes | u16 | Minimum programming unit; 0 if not specified |
+| package_flags | u16 | Package behavior flags |
+| firmware_version_* | u16 x3 | Firmware semantic version |
+| build_timestamp | u32 | Unix timestamp; 0 if unavailable |
+| firmware_name | char[32] | NUL-terminated display name |
+| target_name | char[24] | NUL-terminated MCU/target name |
+| reserved | u8[10] | Must be zero in v1 |
+
+## CRC definition
+
+Both CRC fields use CRC-32/IEEE (reflected polynomial 0xEDB88320,
+initial value 0xFFFFFFFF, final XOR 0xFFFFFFFF), matching
+`Libraries/crc/CRC32_IEEE()`.
+
+The header CRC is calculated over all 136 header bytes after setting
+`header_crc32` to zero. The image CRC is calculated over exactly
+`image_size` bytes; padding is not included.
+
+## Safety validation before programming
+
+The package reader must reject a package unless all of these checks pass:
+
+1. Magic, format version and header size are supported.
+2. Header CRC is valid.
+3. `package_size`, `image_offset` and `image_size` are internally consistent
+   and fit inside the stored package.
+4. Image CRC is valid.
+5. Firmware and target names are NUL-terminated.
+6. Image size is non-zero and does not exceed `flash_size_bytes`.
+7. `flash_start_address + image_size` does not overflow the 32-bit address space.
+8. The selected target driver supports the package's protocol and algorithm.
+9. If target identification is enabled, the detected ID matches
+   `(detected_id & target_id_mask) == (target_id_value & target_id_mask)`.
+
+A CRC detects accidental corruption; it is not a cryptographic signature and
+does not authenticate the package.
+
+## Identifiers
+
+Vendor IDs, family IDs and algorithm IDs are ProgMate's own registry values,
+not assumed to be JEDEC or ARM-assigned IDs. Keep assignments stable and
+document new values before adding target support.
+
+For the first STM32G0 package, use algorithm ID 1. The actual target ID kind,
+value and mask must be filled from the chosen STM32G030 identification method;
+do not guess them in the package builder.
+
+## Building a package
+
+The standard-library-only packer is `Tools/firmware_package/pack_firmware.py`.
+It accepts a raw `.bin` and emits a `.pmfw` file containing the 136-byte
+header followed immediately by the firmware image.
+
+The package format is independent of the ProgMate main firmware version.
+Adding another MCU normally requires a new target algorithm/descriptor, not a
+new package format.
