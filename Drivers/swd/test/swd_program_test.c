@@ -5,6 +5,7 @@
 #include "../program/swd_program.h"
 #include "../swd.h"
 #include "../../target/stm32/stm32g0/stm32g0_target.h"
+#include "target_image.h"
 
 #include "logger/frontend/logger.h"
 
