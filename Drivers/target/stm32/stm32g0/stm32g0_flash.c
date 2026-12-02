@@ -1,6 +1,6 @@
 /**
- * @file    swd_flash.c
- * @brief   STM32G0 Flash driver over SWD MEM-AP. API and rules: see swd_flash.h.
+ * @file    stm32g0_flash.c
+ * @brief   STM32G0 Flash driver over SWD MEM-AP. API and rules: see stm32g0_flash.h.
  *
  * Register offsets and bit positions: checked against ST's cmsis_device_g0.
  * Base address and unlock keys: confirmed on hardware (STM32G030F6).
@@ -13,7 +13,7 @@
 #include <stdint.h>
 
 #include "stm32g0_flash.h"
-#include "../mem/swd_mem.h"
+#include "../../../swd/mem/swd_mem.h"
 
 
 /* --------------------------------------------------------------------------
