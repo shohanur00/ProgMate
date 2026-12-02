@@ -22,8 +22,8 @@
 #include <stdint.h>
 
 #define TARGET_PACKAGE_MAGIC             (0x57464D50UL) /* "PMFW" on little-endian */
-#define TARGET_PACKAGE_FORMAT_VERSION    (1U)
-#define TARGET_PACKAGE_HEADER_SIZE       (136U)
+#define TARGET_PACKAGE_FORMAT_VERSION    (2U)
+#define TARGET_PACKAGE_HEADER_SIZE       (178U)
 #define TARGET_PACKAGE_NAME_LENGTH       (32U)
 #define TARGET_PACKAGE_TARGET_NAME_LENGTH (24U)
 
@@ -49,6 +49,16 @@
 /* ProgMate-internal algorithm identifiers. */
 #define TARGET_PACKAGE_ALGORITHM_NONE      (0U)
 #define TARGET_PACKAGE_ALGORITHM_STM32G0   (1U)
+
+/* Required target capabilities (package requirements, not runtime results). */
+#define TARGET_CAP_SWD             (1UL << 0)
+#define TARGET_CAP_JTAG            (1UL << 1)
+#define TARGET_CAP_MASS_ERASE      (1UL << 2)
+#define TARGET_CAP_PAGE_ERASE      (1UL << 3)
+#define TARGET_CAP_READ_MEMORY     (1UL << 4)
+#define TARGET_CAP_WRITE_MEMORY    (1UL << 5)
+#define TARGET_CAP_VERIFY          (1UL << 6)
+#define TARGET_CAP_UID             (1UL << 7)
 
 #if defined(__GNUC__)
 #define TARGET_PACKAGE_PACKED __attribute__((packed))
@@ -76,13 +86,29 @@ typedef struct TARGET_PACKAGE_PACKED
     uint8_t  protocol_id;
     uint16_t algorithm_id;
 
+    /* Optional generic target ID, plus expected debug/core identifiers. */
     uint32_t target_id_value;
     uint32_t target_id_mask;
+    uint32_t dp_idcode;
+    uint32_t dp_idcode_mask;
+    uint32_t cpuid;
+    uint32_t cpuid_mask;
 
+    /* DBGMCU_IDCODE components; zero masks disable their comparisons. */
+    uint16_t device_id;
+    uint16_t device_id_mask;
+    uint16_t revision_id;
+    uint16_t revision_id_mask;
+
+    /* Expected memory map and capacity. */
     uint32_t flash_start_address;
     uint32_t flash_size_bytes;
-    uint32_t erase_unit_bytes;
+    uint32_t sram_start_address;
+    uint32_t sram_size_bytes;
 
+    /* Flash geometry and required target capabilities. */
+    uint32_t erase_unit_bytes;
+    uint32_t required_capabilities;
     uint16_t program_unit_bytes;
     uint16_t package_flags;
 
@@ -95,7 +121,7 @@ typedef struct TARGET_PACKAGE_PACKED
     char firmware_name[TARGET_PACKAGE_NAME_LENGTH];
     char target_name[TARGET_PACKAGE_TARGET_NAME_LENGTH];
 
-    uint8_t reserved[10];
+    uint8_t reserved[16];
 } Target_PackageHeader_t;
 
 #if !defined(__GNUC__)
@@ -104,7 +130,7 @@ typedef struct TARGET_PACKAGE_PACKED
 
 #if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
 _Static_assert(sizeof(Target_PackageHeader_t) == TARGET_PACKAGE_HEADER_SIZE,
-               "Target package header must be exactly 136 bytes");
+               "Target package header must be exactly 178 bytes");
 #endif
 
 #endif /* TARGET_PACKAGE_FORMAT_H */

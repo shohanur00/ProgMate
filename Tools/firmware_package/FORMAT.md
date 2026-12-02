@@ -1,4 +1,4 @@
-# ProgMate Firmware Package (PMFW) — Format v1
+# ProgMate Firmware Package (PMFW) — Format v2
 
 A PMFW file is the exact byte sequence intended to be stored in the external SPI
 Flash. Each package is self-contained:
@@ -6,7 +6,7 @@ Flash. Each package is self-contained:
 ```text
 Offset 0
 +--------------------------------------+
-| Target_PackageHeader_t (136 bytes)   |
+| Target_PackageHeader_t (178 bytes)   |
 +--------------------------------------+
 | Raw firmware image                   |
 | image_offset .. image_offset+size    |
@@ -15,8 +15,9 @@ Offset 0
 +--------------------------------------+
 ```
 
-Version 1 currently requires `image_offset == header_size == 136` and
-`package_size == image_offset + image_size`. The image is a raw binary, not an
+Version 2 currently requires `image_offset == header_size == 178` and
+`package_size == image_offset + image_size`. Version 2 adds expected DP/core
+IDs, device/revision IDs, SRAM geometry, and required target capabilities. The image is a raw binary, not an
 ELF or Intel HEX file. Its first byte is programmed at
 `flash_start_address`.
 
@@ -28,8 +29,8 @@ All multi-byte integers are little-endian. The C definition is
 | Field | Type | Meaning |
 |---|---:|---|
 | magic | u32 | `0x57464D50`, bytes `PMFW` |
-| format_version | u16 | Package format version; currently 1 |
-| header_size | u16 | Header length; exactly 136 bytes |
+| format_version | u16 | Package format version; currently 2 |
+| header_size | u16 | Header length; exactly 178 bytes |
 | package_size | u32 | Complete package length in bytes |
 | header_crc32 | u32 | CRC-32/IEEE of the header with this field set to zero |
 | image_crc32 | u32 | CRC-32/IEEE of the raw firmware image |
@@ -41,17 +42,24 @@ All multi-byte integers are little-endian. The C definition is
 | protocol_id | u8 | 0 none, 1 SWD |
 | algorithm_id | u16 | Target Flash algorithm selector |
 | target_id_value | u32 | Expected target identification value |
-| target_id_mask | u32 | Mask applied when comparing the target ID |
+| target_id_mask | u32 | Mask applied when comparing the optional generic target ID |
+| dp_idcode / dp_idcode_mask | u32 x2 | Expected SW-DP IDCODE and comparison mask |
+| cpuid / cpuid_mask | u32 x2 | Expected ARM CPUID and comparison mask |
+| device_id / device_id_mask | u16 x2 | Expected DBGMCU device ID and comparison mask |
+| revision_id / revision_id_mask | u16 x2 | Expected DBGMCU revision ID and comparison mask |
 | flash_start_address | u32 | Target Flash address where image byte 0 is written |
 | flash_size_bytes | u32 | Writable Flash region capacity |
+| sram_start_address | u32 | Expected SRAM base address |
+| sram_size_bytes | u32 | Expected SRAM capacity |
 | erase_unit_bytes | u32 | Target erase unit; 0 if not specified |
+| required_capabilities | u32 | Required SWD/erase/read/write/verify/UID capabilities |
 | program_unit_bytes | u16 | Minimum programming unit; 0 if not specified |
 | package_flags | u16 | Package behavior flags |
 | firmware_version_* | u16 x3 | Firmware semantic version |
 | build_timestamp | u32 | Unix timestamp; 0 if unavailable |
 | firmware_name | char[32] | NUL-terminated display name |
 | target_name | char[24] | NUL-terminated MCU/target name |
-| reserved | u8[10] | Must be zero in v1 |
+| reserved | u8[16] | Must be zero in v2 |
 
 ## CRC definition
 
@@ -59,7 +67,7 @@ Both CRC fields use CRC-32/IEEE (reflected polynomial 0xEDB88320,
 initial value 0xFFFFFFFF, final XOR 0xFFFFFFFF), matching
 `Libraries/crc/CRC32_IEEE()`.
 
-The header CRC is calculated over all 136 header bytes after setting
+The header CRC is calculated over all 178 header bytes after setting
 `header_crc32` to zero. The image CRC is calculated over exactly
 `image_size` bytes; padding is not included.
 

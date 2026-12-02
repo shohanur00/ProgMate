@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a ProgMate PMFW v1 package from a raw firmware binary."""
+"""Create a ProgMate PMFW v2 package from a raw firmware binary."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ import time
 import zlib
 
 MAGIC = 0x57464D50  # Little-endian bytes: PMFW
-FORMAT_VERSION = 1
-HEADER_SIZE = 136
+FORMAT_VERSION = 2
+HEADER_SIZE = 178
 
 PROTOCOL_SWD = 1
 
@@ -26,7 +26,7 @@ FLAG_RAW_BINARY = 1 << 2
 
 # Header layout, little-endian; must stay byte-for-byte in sync with
 # Drivers/target/package/target_package_format.h.
-HEADER_FORMAT = "<IHHIIIIIHHBBHIIIIIHHHHHI32s24s10s"
+HEADER_FORMAT = "<IHHIIIIIHHBBHIIIIIIHHHHIIIIIIHHHHHI32s24s16s"
 HEADER_CRC_OFFSET = 12
 UINT16_MAX = 0xFFFF
 UINT32_MAX = 0xFFFFFFFF
@@ -71,9 +71,20 @@ def build_header(args: argparse.Namespace, image: bytes) -> bytes:
         args.algorithm_id,
         args.target_id_value,
         args.target_id_mask,
+        args.dpidr,
+        args.dpidr_mask,
+        args.cpuid,
+        args.cpuid_mask,
+        args.device_id,
+        args.device_id_mask,
+        args.revision_id,
+        args.revision_id_mask,
         args.flash_start,
         args.flash_size,
+        args.sram_start,
+        args.sram_size,
         args.erase_size,
+        args.required_capabilities,
         args.program_unit,
         flags,
         args.version_major,
@@ -82,7 +93,7 @@ def build_header(args: argparse.Namespace, image: bytes) -> bytes:
         args.build_timestamp,
         fixed_string(args.firmware_name, 32, "firmware name"),
         fixed_string(args.target_name, 24, "target name"),
-        bytes(10),
+        bytes(16),
     )
 
     header = bytearray(struct.pack(HEADER_FORMAT, *values))
@@ -109,10 +120,21 @@ def parse_args() -> argparse.Namespace:
                         default=ID_NONE)
     parser.add_argument("--target-id-value", type=lambda x: int(x, 0), default=0)
     parser.add_argument("--target-id-mask", type=lambda x: int(x, 0), default=0)
+    parser.add_argument("--dpidr", type=lambda x: int(x, 0), default=0)
+    parser.add_argument("--dpidr-mask", type=lambda x: int(x, 0), default=0)
+    parser.add_argument("--device-id", type=lambda x: int(x, 0), default=0)
+    parser.add_argument("--device-id-mask", type=lambda x: int(x, 0), default=0)
+    parser.add_argument("--revision-id", type=lambda x: int(x, 0), default=0)
+    parser.add_argument("--revision-id-mask", type=lambda x: int(x, 0), default=0)
+    parser.add_argument("--cpuid", type=lambda x: int(x, 0), default=0)
+    parser.add_argument("--cpuid-mask", type=lambda x: int(x, 0), default=0)
     parser.add_argument("--algorithm-id", type=lambda x: int(x, 0), required=True)
     parser.add_argument("--flash-start", type=lambda x: int(x, 0), required=True)
     parser.add_argument("--flash-size", type=lambda x: int(x, 0), required=True)
+    parser.add_argument("--sram-start", type=lambda x: int(x, 0), default=0)
+    parser.add_argument("--sram-size", type=lambda x: int(x, 0), default=0)
     parser.add_argument("--erase-size", type=lambda x: int(x, 0), default=0)
+    parser.add_argument("--required-capabilities", type=lambda x: int(x, 0), default=0)
     parser.add_argument("--program-unit", type=int, default=0)
     parser.add_argument("--version-major", type=int, default=1)
     parser.add_argument("--version-minor", type=int, default=0)
@@ -136,9 +158,20 @@ def main() -> int:
         require_range("algorithm-id", args.algorithm_id, UINT16_MAX)
         require_range("target-id-value", args.target_id_value, UINT32_MAX)
         require_range("target-id-mask", args.target_id_mask, UINT32_MAX)
+        require_range("dpidr", args.dpidr, UINT32_MAX)
+        require_range("dpidr-mask", args.dpidr_mask, UINT32_MAX)
+        require_range("cpuid", args.cpuid, UINT32_MAX)
+        require_range("cpuid-mask", args.cpuid_mask, UINT32_MAX)
+        require_range("device-id", args.device_id, UINT16_MAX)
+        require_range("device-id-mask", args.device_id_mask, UINT16_MAX)
+        require_range("revision-id", args.revision_id, UINT16_MAX)
+        require_range("revision-id-mask", args.revision_id_mask, UINT16_MAX)
         require_range("flash-start", args.flash_start, UINT32_MAX)
         require_range("flash-size", args.flash_size, UINT32_MAX)
+        require_range("sram-start", args.sram_start, UINT32_MAX)
+        require_range("sram-size", args.sram_size, UINT32_MAX)
         require_range("erase-size", args.erase_size, UINT32_MAX)
+        require_range("required-capabilities", args.required_capabilities, UINT32_MAX)
         require_range("program-unit", args.program_unit, UINT16_MAX)
         require_range("version-major", args.version_major, UINT16_MAX)
         require_range("version-minor", args.version_minor, UINT16_MAX)
@@ -154,7 +187,7 @@ def main() -> int:
     if args.flash_start + args.flash_size > UINT32_MAX + 1:
         raise SystemExit("Error: target Flash address range overflows 32-bit address space")
     if len(image) > UINT32_MAX - HEADER_SIZE:
-        raise SystemExit("Error: firmware image is too large for the v1 package format")
+        raise SystemExit("Error: firmware image is too large for the v2 package format")
     if args.target_id_kind != ID_NONE and args.target_id_mask == 0:
         raise SystemExit("Error: target ID mask must be non-zero when ID checking is enabled")
 

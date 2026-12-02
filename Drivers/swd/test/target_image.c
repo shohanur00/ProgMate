@@ -1050,9 +1050,24 @@ const Target_ImagePackage_t g_target_package =
         .algorithm_id = TARGET_PACKAGE_ALGORITHM_STM32G0,
         .target_id_value = 0UL,
         .target_id_mask = 0UL,
+        .dp_idcode = 0x0BC11477UL,
+        .dp_idcode_mask = 0xFFFFFFFFUL,
+        .cpuid = 0UL,
+        .cpuid_mask = 0UL,
+        .device_id = 0U,       /* Populate after confirming the STM32G030 DEV_ID. */
+        .device_id_mask = 0U,
+        .revision_id = 0U,     /* Zero mask accepts all silicon revisions. */
+        .revision_id_mask = 0U,
         .flash_start_address = 0x08000000UL,
         .flash_size_bytes = 32UL * 1024UL,
+        .sram_start_address = 0x20000000UL,
+        .sram_size_bytes = 8UL * 1024UL,
         .erase_unit_bytes = 2048UL,
+        .required_capabilities = TARGET_CAP_SWD |
+                                TARGET_CAP_MASS_ERASE |
+                                TARGET_CAP_READ_MEMORY |
+                                TARGET_CAP_WRITE_MEMORY |
+                                TARGET_CAP_VERIFY,
         .program_unit_bytes = 8U,
         .package_flags = TARGET_PACKAGE_FLAG_VERIFY |
                          TARGET_PACKAGE_FLAG_MASS_ERASE |
