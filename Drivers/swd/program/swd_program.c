@@ -8,7 +8,7 @@
 #include <stddef.h>
 
 #include "swd_program.h"
-#include "../flash/swd_flash.h"
+#include "../../target/stm32/stm32g0/stm32g0_flash.h"
 #include "../../target/cortex_m/cortex_m_core.h"
 
 
@@ -20,7 +20,7 @@
 
 /*
  * Current supported target: STM32G030F6 with 32 KB Flash.
- * Keep this limit synchronized with G0F_FLASH_MAX in swd_flash.c.
+ * Keep this limit synchronized with G0F_FLASH_MAX in stm32g0_flash.c.
  * Validate the complete image against this limit BEFORE unlocking/erasing.
  */
 #define PROG_FLASH_SIZE_BYTES     (32UL * 1024UL)
@@ -78,20 +78,20 @@ SWD_Status_t SWD_Program_ImageWithProgress(const uint32_t *image, uint32_t words
 
     /* ---- Erase -------------------------------------------------------- */
 
-    status = SWD_Flash_Unlock();
+    status = STM32G0_Flash_Unlock();
     if (status != SWD_STATUS_OK) { return status; }
 
     Report(callback, context, SWD_PROGRAM_PHASE_ERASE, 0U, 1U);
 
     /*
      * The complete image range was validated above, before unlocking or erase.
-     * SWD_Flash_Program() performs its own range check as a second line of
+     * STM32G0_Flash_Program() performs its own range check as a second line of
      * defence for direct callers of that lower-level API.
      */
-    status = SWD_Flash_MassErase();
+    status = STM32G0_Flash_MassErase();
     if (status != SWD_STATUS_OK)
     {
-        (void)SWD_Flash_Lock();
+        (void)STM32G0_Flash_Lock();
         return status;
     }
 
@@ -106,13 +106,13 @@ SWD_Status_t SWD_Program_ImageWithProgress(const uint32_t *image, uint32_t words
         chunk = words - done;
         if (chunk > PROG_CHUNK_WORDS) { chunk = PROG_CHUNK_WORDS; }
 
-        status = SWD_Flash_Program(PROG_FLASH_START + (done * 4UL), &image[done], chunk);
+        status = STM32G0_Flash_Program(PROG_FLASH_START + (done * 4UL), &image[done], chunk);
         if (status != SWD_STATUS_OK) { break; }
 
         Report(callback, context, SWD_PROGRAM_PHASE_PROGRAM, done + chunk, words);
     }
 
-    (void)SWD_Flash_Lock();             /* lock on every path, also after an error */
+    (void)STM32G0_Flash_Lock();             /* lock on every path, also after an error */
 
     if (status != SWD_STATUS_OK) { return status; }
 
@@ -125,7 +125,7 @@ SWD_Status_t SWD_Program_ImageWithProgress(const uint32_t *image, uint32_t words
         chunk = words - done;
         if (chunk > PROG_CHUNK_WORDS) { chunk = PROG_CHUNK_WORDS; }
 
-        status = SWD_Flash_Verify(PROG_FLASH_START + (done * 4UL), &image[done], chunk,
+        status = STM32G0_Flash_Verify(PROG_FLASH_START + (done * 4UL), &image[done], chunk,
                                   &chunk_mismatches);
         if (status != SWD_STATUS_OK) { return status; }
 
