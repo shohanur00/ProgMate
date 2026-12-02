@@ -11,7 +11,7 @@ Offset 0
 | Raw firmware image                   |
 | image_offset .. image_offset+size    |
 +--------------------------------------+
-| Optional future extension area      |
+| End of package (no trailing bytes)   |
 +--------------------------------------+
 ```
 
