@@ -25,7 +25,7 @@
 #define SWD_FLASH_TEST_MAX_RUNS     5U
 #endif
 
-/* STM32G030F6 (temporary, matches G0F_FLASH_MAX in swd_flash.c). */
+/* STM32G030F6 (temporary, matches G0F_FLASH_MAX in stm32g0_flash.c). */
 #define TEST_FLASH_START            0x08000000UL
 #define TEST_FLASH_WORDS            8192UL          /* 32 KB */
 
