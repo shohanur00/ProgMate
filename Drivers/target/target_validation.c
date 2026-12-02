@@ -60,7 +60,7 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
         (meta->protocol_id != TARGET_PACKAGE_PROTOCOL_SWD) ||
         (meta->image_size == 0U) ||
         ((meta->image_size % sizeof(uint32_t)) != 0U) ||
-        (meta->image_offset < meta->header_size) ||
+        (meta->image_offset != meta->header_size) ||
         (meta->image_size > (UINT32_MAX - meta->image_offset)))
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
 
@@ -68,7 +68,9 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
     if ((meta->package_size != expected_package_size) ||
         (meta->image_size > meta->flash_size_bytes) ||
         (meta->program_unit_bytes == 0U) ||
-        ((meta->image_size % meta->program_unit_bytes) != 0U))
+        ((meta->image_size % meta->program_unit_bytes) != 0U) ||
+        (memchr(meta->firmware_name, '\\0', sizeof(meta->firmware_name)) == NULL) ||
+        (memchr(meta->target_name, '\\0', sizeof(meta->target_name)) == NULL))
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
 
     /* header_crc32=0 is allowed for the current in-memory test package. */
@@ -103,6 +105,15 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
     if ((meta->required_capabilities & ~target->capabilities) != 0U)
         return Validation_Fail(report, TARGET_VALIDATION_CAPABILITY_MISMATCH);
 
+    if (((meta->package_flags & ~(TARGET_PACKAGE_FLAG_VERIFY |
+                                  TARGET_PACKAGE_FLAG_MASS_ERASE |
+                                  TARGET_PACKAGE_FLAG_RAW_BINARY)) != 0U) ||
+        (((meta->package_flags & TARGET_PACKAGE_FLAG_VERIFY) != 0U) &&
+         ((target->capabilities & TARGET_CAP_VERIFY) == 0U)) ||
+        (((meta->package_flags & TARGET_PACKAGE_FLAG_MASS_ERASE) != 0U) &&
+         ((target->capabilities & TARGET_CAP_MASS_ERASE) == 0U)))
+        return Validation_Fail(report, TARGET_VALIDATION_CAPABILITY_MISMATCH);
+
     /* Runtime reads happen only after package-only checks have passed. */
     status = target->ops->read_identity(target->context, &actual);
     if (report != NULL)
@@ -114,6 +125,38 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
     {
         if (report != NULL) report->result = TARGET_VALIDATION_IDENTITY_READ_ERROR;
         return status;
+    }
+
+    /* Optional legacy/general-purpose target ID field. */
+    switch (meta->target_id_kind)
+    {
+        case TARGET_PACKAGE_ID_NONE:
+            if ((meta->target_id_value != 0U) || (meta->target_id_mask != 0U))
+                return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
+            break;
+
+        case TARGET_PACKAGE_ID_DPIDR:
+            if ((meta->target_id_mask == 0U) ||
+                ((actual.dp_idcode & meta->target_id_mask) !=
+                 (meta->target_id_value & meta->target_id_mask)))
+            {
+                if (report != NULL) report->result = TARGET_VALIDATION_DPIDR_MISMATCH;
+                return SWD_STATUS_INVALID_PARAM;
+            }
+            break;
+
+        case TARGET_PACKAGE_ID_DBGMCU_IDCODE:
+            if ((meta->target_id_mask == 0U) ||
+                ((actual.dbg_idcode & meta->target_id_mask) !=
+                 (meta->target_id_value & meta->target_id_mask)))
+            {
+                if (report != NULL) report->result = TARGET_VALIDATION_DEVICE_ID_MISMATCH;
+                return SWD_STATUS_INVALID_PARAM;
+            }
+            break;
+
+        default:
+            return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
     }
 
     if ((meta->dp_idcode_mask != 0U) &&
