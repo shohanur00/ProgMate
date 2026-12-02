@@ -8,7 +8,7 @@
  * Binary layout:
  *   [Target_PackageHeader_t][raw firmware image]
  *
- * All multi-byte fields are little-endian. The header is fixed at 136 bytes.
+ * All multi-byte fields are little-endian. The header is fixed at 178 bytes.
  * image_offset is an absolute offset from the beginning of the package.
  *
  * CRC rules:

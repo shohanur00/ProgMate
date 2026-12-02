@@ -76,8 +76,10 @@ The package reader must reject a package unless all of these checks pass:
 6. Image size is non-zero and does not exceed `flash_size_bytes`.
 7. `flash_start_address + image_size` does not overflow the 32-bit address space.
 8. The selected target driver supports the package's protocol and algorithm.
-9. If target identification is enabled, the detected ID matches
-   `(detected_id & target_id_mask) == (target_id_value & target_id_mask)`.
+9. Every enabled DP IDCODE, device ID, revision ID, CPUID, or optional custom
+   target-ID comparison matches its corresponding masked expected value.
+10. Detected Flash/SRAM geometry is compatible with the package requirements.
+11. The selected target driver provides every bit set in required_capabilities.
 
 A CRC detects accidental corruption; it is not a cryptographic signature and
 does not authenticate the package.
@@ -89,9 +91,10 @@ not assumed to be JEDEC or ARM-assigned IDs. Keep assignments stable and
 document new values before adding target support.
 
 For the first STM32G0 package, use vendor ID 0x0001, family ID 0x0001 and
-algorithm ID 1. These are ProgMate-internal registry values. Until the
-STM32G030 identification source/value/mask is confirmed, use target ID kind 0
-(no automatic ID match); do not guess a silicon ID.
+algorithm ID 1. These are ProgMate-internal registry values. The known SW-DP
+IDCODE may be populated independently. Keep device_id/revision_id masks zero
+until their exact STM32G030 values and comparison policy are confirmed; a zero
+mask explicitly disables that optional comparison. Do not guess silicon IDs.
 
 Example for the existing 32 KB STM32G030F6 raw image:
 
