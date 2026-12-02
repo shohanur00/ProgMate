@@ -535,7 +535,7 @@ void SWD_FlashTestAll(void)
 }
 
 
-/* DESTRUCTIVE: replaces the whole target Flash with g_target_image. */
+/* DESTRUCTIVE: page-erases the required range, then programs the validated bootloader package. */
 void SWD_FlashTestImage(void)
 {
     static uint32_t s_runs = 0U;
@@ -548,7 +548,7 @@ void SWD_FlashTestImage(void)
     if (s_runs >= SWD_FLASH_TEST_MAX_RUNS) { return; }
     s_runs++;
 
-    LOG_INFO(LOG_MODULE_SWD, "IMAGE: programming %d bytes (%d words), DESTRUCTIVE",
+    LOG_INFO(LOG_MODULE_SWD, "PACKAGE PAGE ERASE: programming %d bytes (%d words), DESTRUCTIVE",
              (int)G_TARGET_IMAGE_BYTES, (int)G_TARGET_IMAGE_WORDS);
 
     ResetCounters();
@@ -564,12 +564,12 @@ void SWD_FlashTestImage(void)
 
     if (status == SWD_STATUS_OK) { Progress_Finish(); }
 
-    if (!Expect("program image (erase, program, verify)", status, SWD_STATUS_OK)) { return; }
+    if (!Expect("program package (page erase, program, verify)", status, SWD_STATUS_OK)) { return; }
 
-    LOG_INFO(LOG_MODULE_SWD, "IMAGE: mismatches = %d, took %d ticks",
+    LOG_INFO(LOG_MODULE_SWD, "PACKAGE PAGE ERASE: mismatches = %d, took %d ticks",
              (int)mismatches, (int)(t1 - t0));
 
-    Check("image verify: 0 mismatches", mismatches == 0U);
+    Check("package verify: 0 mismatches", mismatches == 0U);
     if (mismatches != 0U) { return; }
 
     (void)Expect("release and reset target", SWD_Program_RunTarget(), SWD_STATUS_OK);
