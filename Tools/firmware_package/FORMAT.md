@@ -53,7 +53,7 @@ All multi-byte integers are little-endian. The C definition is
 | erase_unit_bytes | u32 | Target erase unit; 0 if not specified |
 | required_capabilities | u32 | Required SWD/erase/read/write/verify/UID capabilities |
 | program_unit_bytes | u16 | Minimum programming unit; 0 if not specified |
-| package_flags | u16 | Package behavior flags |
+| package_flags | u16 | Bit 0 verify, bit 1 mass erase, bit 2 raw binary, bit 3 page/range erase |
 | firmware_version_* | u16 x3 | Firmware semantic version |
 | build_timestamp | u32 | Unix timestamp; 0 if unavailable |
 | firmware_name | char[32] | NUL-terminated display name |
@@ -119,14 +119,23 @@ Example for the existing 32 KB STM32G030F6 raw image:
       --erase-size 0x800 --program-unit 8 \
       --mass-erase
 
-The input file must be the raw binary corresponding to the target image. The
-example intentionally leaves automatic target-ID matching disabled until the
-correct STM32G030 ID register and mask are confirmed.
+The input file must be the raw binary corresponding to the target image. Use
+--mass-erase for a full-chip erase or --page-erase to erase only the pages
+intersecting the firmware image. Page erase rounds the image span up to the
+target erase-unit boundary. The two options are mutually exclusive. Omitting
+both preserves the legacy mass-erase behavior.
+
+For page erase, replace --mass-erase with:
+
+      --page-erase
+
+The example intentionally leaves automatic target-ID matching disabled until
+the correct STM32G030 ID register and mask are confirmed.
 
 ## Building a package
 
 The standard-library-only packer is `Tools/firmware_package/pack_firmware.py`.
-It accepts a raw `.bin` and emits a `.pmfw` file containing the 136-byte
+It accepts a raw `.bin` and emits a `.pmfw` file containing the 178-byte
 header followed immediately by the firmware image.
 
 The package format is independent of the ProgMate main firmware version.

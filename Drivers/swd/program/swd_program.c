@@ -19,6 +19,11 @@
 /* Words handled per step in program and verify phases (1024 words = 4 KB). */
 #define PROG_CHUNK_WORDS          1024U
 
+static SWD_Status_t ProgramImageWithErase(
+    const Target_Flash_t *target, const uint32_t *image, uint32_t words,
+    uint32_t *mismatches, SWD_Program_ProgressCb_t callback, void *context,
+    Target_FlashEraseMode_t erase_mode, uint32_t erase_address, uint32_t erase_size);
+
 /**
  * @brief Program an in-memory firmware package after validating its metadata.
  * The package image is not copied; the engine programs directly from its array.
@@ -40,10 +45,22 @@ SWD_Status_t SWD_Program_PackageWithProgress(
     status = Target_ValidatePackage(target, package, &validation);
     if (status != SWD_STATUS_OK) return status;
 
-    return SWD_Program_ImageWithProgress(
-        target, package->image,
-        package->metadata.image_size / sizeof(uint32_t),
-        mismatches, callback, context);
+    {
+        const uint16_t flags = package->metadata.package_flags;
+        const Target_FlashEraseMode_t erase_mode =
+            ((flags & TARGET_PACKAGE_FLAG_PAGE_ERASE) != 0U) ?
+            TARGET_FLASH_ERASE_RANGE : TARGET_FLASH_ERASE_MASS;
+        const uint32_t image_size = package->metadata.image_size;
+        const uint32_t erase_unit = target->erase_unit_bytes;
+        const uint32_t erase_size =
+            (erase_mode == TARGET_FLASH_ERASE_RANGE) ?
+            (((image_size + erase_unit - 1U) / erase_unit) * erase_unit) : 0U;
+
+        return ProgramImageWithErase(
+            target, package->image, image_size / sizeof(uint32_t),
+            mismatches, callback, context, erase_mode,
+            target->flash_start, erase_size);
+    }
 }
 
 SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
@@ -75,15 +92,14 @@ static bool Target_IsValid(const Target_Flash_t *target)
 
     ops = target->ops;
     return ((ops->unlock != NULL) && (ops->lock != NULL) &&
-            (ops->erase_all != NULL) && (ops->program != NULL) &&
+            (ops->erase != NULL) && (ops->program != NULL) &&
             (ops->verify != NULL));
 }
 
-SWD_Status_t SWD_Program_ImageWithProgress(const Target_Flash_t *target,
-                                           const uint32_t *image, uint32_t words,
-                                           uint32_t *mismatches,
-                                           SWD_Program_ProgressCb_t callback,
-                                           void *context)
+static SWD_Status_t ProgramImageWithErase(
+    const Target_Flash_t *target, const uint32_t *image, uint32_t words,
+    uint32_t *mismatches, SWD_Program_ProgressCb_t callback, void *context,
+    Target_FlashEraseMode_t erase_mode, uint32_t erase_address, uint32_t erase_size)
 {
     const Target_FlashOps_t *ops;
     SWD_Status_t status;
@@ -110,7 +126,7 @@ SWD_Status_t SWD_Program_ImageWithProgress(const Target_Flash_t *target,
 
     Report(callback, context, SWD_PROGRAM_PHASE_ERASE, 0U, 1U);
 
-    status = ops->erase_all(target->context);
+    status = ops->erase(target->context, erase_mode, erase_address, erase_size);
     if (status != SWD_STATUS_OK)
     {
         (void)ops->lock(target->context);
@@ -162,6 +178,16 @@ SWD_Status_t SWD_Program_ImageWithProgress(const Target_Flash_t *target,
 
     *mismatches = total_mismatches;
     return SWD_STATUS_OK;
+}
+
+SWD_Status_t SWD_Program_ImageWithProgress(const Target_Flash_t *target,
+                                           const uint32_t *image, uint32_t words,
+                                           uint32_t *mismatches,
+                                           SWD_Program_ProgressCb_t callback,
+                                           void *context)
+{
+    return ProgramImageWithErase(target, image, words, mismatches, callback, context,
+                                 TARGET_FLASH_ERASE_MASS, 0U, 0U);
 }
 
 SWD_Status_t SWD_Program_Image(const Target_Flash_t *target,

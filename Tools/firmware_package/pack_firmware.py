@@ -23,6 +23,7 @@ ID_CUSTOM = 0xFF
 FLAG_VERIFY = 1 << 0
 FLAG_MASS_ERASE = 1 << 1
 FLAG_RAW_BINARY = 1 << 2
+FLAG_PAGE_ERASE = 1 << 3
 
 # Header layout, little-endian; must stay byte-for-byte in sync with
 # Drivers/target/package/target_package_format.h.
@@ -54,6 +55,8 @@ def build_header(args: argparse.Namespace, image: bytes) -> bytes:
         flags |= FLAG_VERIFY
     if args.mass_erase:
         flags |= FLAG_MASS_ERASE
+    if args.page_erase:
+        flags |= FLAG_PAGE_ERASE
 
     values = (
         MAGIC,
@@ -142,6 +145,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--build-timestamp", type=int, default=int(time.time()))
     parser.add_argument("--no-verify", dest="verify", action="store_false")
     parser.add_argument("--mass-erase", action="store_true")
+    parser.add_argument("--page-erase", action="store_true")
     parser.set_defaults(verify=True)
     return parser.parse_args()
 
@@ -181,6 +185,15 @@ def main() -> int:
         fixed_string(args.target_name, 24, "target name")
     except (ValueError, UnicodeError) as error:
         raise SystemExit(f"Error: {error}") from error
+
+    if args.mass_erase and args.page_erase:
+        raise SystemExit("Error: choose either --mass-erase or --page-erase")
+    if args.page_erase:
+        if args.erase_size == 0 or args.flash_start % args.erase_size != 0:
+            raise SystemExit("Error: page erase requires a non-zero erase-size and aligned flash-start")
+        erase_span = ((len(image) + args.erase_size - 1) // args.erase_size) * args.erase_size
+        if erase_span > args.flash_size:
+            raise SystemExit("Error: page erase span exceeds target Flash capacity")
 
     if args.flash_size == 0 or len(image) > args.flash_size:
         raise SystemExit("Error: firmware image exceeds or has no target Flash capacity")

@@ -41,6 +41,7 @@
 #define TARGET_PACKAGE_FLAG_VERIFY        (1U << 0)
 #define TARGET_PACKAGE_FLAG_MASS_ERASE     (1U << 1)
 #define TARGET_PACKAGE_FLAG_RAW_BINARY     (1U << 2)
+#define TARGET_PACKAGE_FLAG_PAGE_ERASE     (1U << 3)
 
 /* ProgMate-internal vendor/family registry identifiers. */
 #define TARGET_PACKAGE_VENDOR_STMICROELECTRONICS (0x0001U)

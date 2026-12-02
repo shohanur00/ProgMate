@@ -105,14 +105,40 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
     if ((meta->required_capabilities & ~target->capabilities) != 0U)
         return Validation_Fail(report, TARGET_VALIDATION_CAPABILITY_MISMATCH);
 
-    if (((meta->package_flags & ~(TARGET_PACKAGE_FLAG_VERIFY |
-                                  TARGET_PACKAGE_FLAG_MASS_ERASE |
-                                  TARGET_PACKAGE_FLAG_RAW_BINARY)) != 0U) ||
-        (((meta->package_flags & TARGET_PACKAGE_FLAG_VERIFY) != 0U) &&
-         ((target->capabilities & TARGET_CAP_VERIFY) == 0U)) ||
-        (((meta->package_flags & TARGET_PACKAGE_FLAG_MASS_ERASE) != 0U) &&
-         ((target->capabilities & TARGET_CAP_MASS_ERASE) == 0U)))
-        return Validation_Fail(report, TARGET_VALIDATION_CAPABILITY_MISMATCH);
+    {
+        const uint16_t mass_erase =
+            meta->package_flags & TARGET_PACKAGE_FLAG_MASS_ERASE;
+        const uint16_t page_erase =
+            meta->package_flags & TARGET_PACKAGE_FLAG_PAGE_ERASE;
+
+        if (((meta->package_flags & ~(TARGET_PACKAGE_FLAG_VERIFY |
+                                      TARGET_PACKAGE_FLAG_MASS_ERASE |
+                                      TARGET_PACKAGE_FLAG_PAGE_ERASE |
+                                      TARGET_PACKAGE_FLAG_RAW_BINARY)) != 0U) ||
+            ((mass_erase != 0U) && (page_erase != 0U)) ||
+            (((meta->package_flags & TARGET_PACKAGE_FLAG_VERIFY) != 0U) &&
+             ((target->capabilities & TARGET_CAP_VERIFY) == 0U)) ||
+            ((page_erase != 0U) ?
+             ((target->capabilities & TARGET_CAP_PAGE_ERASE) == 0U) :
+             ((target->capabilities & TARGET_CAP_MASS_ERASE) == 0U)))
+        {
+            return Validation_Fail(report, TARGET_VALIDATION_CAPABILITY_MISMATCH);
+        }
+
+        if ((page_erase != 0U) &&
+            ((meta->erase_unit_bytes == 0U) ||
+             ((target->flash_start % meta->erase_unit_bytes) != 0U)))
+        {
+            return Validation_Fail(report, TARGET_VALIDATION_FLASH_GEOMETRY_MISMATCH);
+        }
+
+        if ((page_erase != 0U) &&
+            ((((meta->image_size + meta->erase_unit_bytes - 1U) /
+               meta->erase_unit_bytes) * meta->erase_unit_bytes) > target->flash_size))
+        {
+            return Validation_Fail(report, TARGET_VALIDATION_FLASH_GEOMETRY_MISMATCH);
+        }
+    }
 
     /* Runtime reads happen only after package-only checks have passed. */
     status = target->ops->read_identity(target->context, &actual);

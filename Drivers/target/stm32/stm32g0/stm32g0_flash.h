@@ -83,6 +83,13 @@ SWD_Status_t STM32G0_Flash_Lock(void);
  */
 SWD_Status_t STM32G0_Flash_MassErase(void);
 
+/**
+ * @brief Erase a page-aligned Flash range (STM32G030 page size: 2 KB).
+ * @param address First Flash address; must be page aligned.
+ * @param size Number of bytes; must be a non-zero page multiple.
+ */
+SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size);
+
 
 /* --------------------------------------------------------------------------
  * Program

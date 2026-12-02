@@ -49,10 +49,22 @@ static SWD_Status_t Target_Lock(void *context)
     (void)context;
     return STM32G0_Flash_Lock();
 }
-static SWD_Status_t Target_EraseAll(void *context)
+static SWD_Status_t Target_Erase(void *context, Target_FlashEraseMode_t mode,
+                                 uint32_t address, uint32_t size)
 {
     (void)context;
-    return STM32G0_Flash_MassErase();
+
+    switch (mode)
+    {
+        case TARGET_FLASH_ERASE_MASS:
+            return STM32G0_Flash_MassErase();
+
+        case TARGET_FLASH_ERASE_RANGE:
+            return STM32G0_Flash_EraseRange(address, size);
+
+        default:
+            return SWD_STATUS_INVALID_PARAM;
+    }
 }
 static SWD_Status_t Target_Program(void *context, uint32_t address,
                                    const uint32_t *data, uint32_t words)
@@ -73,7 +85,7 @@ static const Target_FlashOps_t s_stm32g0_flash_ops =
     .read_identity = Target_ReadIdentity,
     .unlock = Target_Unlock,
     .lock = Target_Lock,
-    .erase_all = Target_EraseAll,
+    .erase = Target_Erase,
     .program = Target_Program,
     .verify = Target_Verify
 };
@@ -90,7 +102,7 @@ const Target_Flash_t STM32G0_FlashTarget =
     .sram_size = STM32G0_SRAM_SIZE_BYTES,
     .erase_unit_bytes = STM32G0_FLASH_ERASE_UNIT,
     .capabilities = TARGET_CAP_SWD | TARGET_CAP_MASS_ERASE |
-                    TARGET_CAP_READ_MEMORY | TARGET_CAP_WRITE_MEMORY |
+                    TARGET_CAP_PAGE_ERASE | TARGET_CAP_READ_MEMORY | TARGET_CAP_WRITE_MEMORY |
                     TARGET_CAP_VERIFY,
     .ops = &s_stm32g0_flash_ops,
     .context = 0

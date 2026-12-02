@@ -41,6 +41,8 @@
 
 /* FLASH_CR bits */
 #define G0F_CR_PG               (1UL << 0U)     /* programming        */
+#define G0F_CR_PER              (1UL << 1U)     /* page erase         */
+#define G0F_CR_PNB_MASK         (0x3FFUL << 3U) /* page number [12:3] */
 #define G0F_CR_MER1             (1UL << 2U)     /* mass erase         */
 #define G0F_CR_STRT             (1UL << 16U)    /* start erase        */
 #define G0F_CR_LOCK             (1UL << 31U)    /* controller locked  */
@@ -209,6 +211,77 @@ SWD_Status_t STM32G0_Flash_MassErase(void)
     }
 
     (void)SWD_Mem_Write32(G0F_REG_SR, G0F_SR_EOP);      /* clear end-of-operation flag */
+    return SWD_STATUS_OK;
+}
+
+
+SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size)
+{
+    SWD_Status_t status;
+    uint32_t offset;
+    uint32_t first_page;
+    uint32_t page_count;
+    uint32_t sr = 0U;
+
+    if ((size == 0U) ||
+        ((address % STM32G0_FLASH_ERASE_UNIT) != 0U) ||
+        ((size % STM32G0_FLASH_ERASE_UNIT) != 0U) ||
+        (address < G0F_FLASH_START))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    offset = address - G0F_FLASH_START;
+    if ((offset >= G0F_FLASH_MAX) || (size > (G0F_FLASH_MAX - offset)))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    first_page = offset / STM32G0_FLASH_ERASE_UNIT;
+    page_count = size / STM32G0_FLASH_ERASE_UNIT;
+
+    /* STM32G030F6 is single-bank: BKER remains zero. */
+    for (uint32_t i = 0U; i < page_count; i++)
+    {
+        const uint32_t page = first_page + i;
+        const uint32_t cr = G0F_CR_PER |
+                            ((page << 3U) & G0F_CR_PNB_MASK);
+
+        status = Flash_Prepare();
+        if (status != SWD_STATUS_OK)
+        {
+            return status;
+        }
+
+        /* RM0454: set PER + PNB, then trigger by setting STRT. */
+        status = SWD_Mem_Write32(G0F_REG_CR, cr);
+        if (status != SWD_STATUS_OK)
+        {
+            (void)SWD_Mem_Write32(G0F_REG_CR, 0U);
+            return status;
+        }
+
+        status = SWD_Mem_Write32(G0F_REG_CR, cr | G0F_CR_STRT);
+        if (status == SWD_STATUS_OK)
+        {
+            status = Flash_WaitIdle(&sr);
+        }
+
+        (void)SWD_Mem_Write32(G0F_REG_CR, 0U);
+        if (status != SWD_STATUS_OK)
+        {
+            return status;
+        }
+
+        if ((sr & G0F_SR_ERR_MASK) != 0U)
+        {
+            (void)SWD_Mem_Write32(G0F_REG_SR, sr & G0F_SR_ERR_MASK);
+            return SWD_STATUS_FAULT;
+        }
+
+        (void)SWD_Mem_Write32(G0F_REG_SR, G0F_SR_EOP);
+    }
+
     return SWD_STATUS_OK;
 }
 

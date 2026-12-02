@@ -11,12 +11,19 @@ typedef struct
     uint32_t flash_size_bytes;
 } Target_RuntimeInfo_t;
 
+typedef enum
+{
+    TARGET_FLASH_ERASE_MASS = 0,
+    TARGET_FLASH_ERASE_RANGE
+} Target_FlashEraseMode_t;
+
 typedef struct
 {
     SWD_Status_t (*read_identity)(void *context, Target_RuntimeInfo_t *info);
     SWD_Status_t (*unlock)(void *context);
     SWD_Status_t (*lock)(void *context);
-    SWD_Status_t (*erase_all)(void *context);
+    SWD_Status_t (*erase)(void *context, Target_FlashEraseMode_t mode,
+                          uint32_t address, uint32_t size);
     SWD_Status_t (*program)(void *context, uint32_t address,
                             const uint32_t *data, uint32_t words);
     SWD_Status_t (*verify)(void *context, uint32_t address,
