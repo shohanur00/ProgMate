@@ -88,9 +88,26 @@ Vendor IDs, family IDs and algorithm IDs are ProgMate's own registry values,
 not assumed to be JEDEC or ARM-assigned IDs. Keep assignments stable and
 document new values before adding target support.
 
-For the first STM32G0 package, use algorithm ID 1. The actual target ID kind,
-value and mask must be filled from the chosen STM32G030 identification method;
-do not guess them in the package builder.
+For the first STM32G0 package, use vendor ID 0x0001, family ID 0x0001 and
+algorithm ID 1. These are ProgMate-internal registry values. Until the
+STM32G030 identification source/value/mask is confirmed, use target ID kind 0
+(no automatic ID match); do not guess a silicon ID.
+
+Example for the existing 32 KB STM32G030F6 raw image:
+
+    python Tools/firmware_package/pack_firmware.py flash.bin STM32G030F6_Bootloader.pmfw \
+      --firmware-name STM32G030F6_Bootloader \
+      --target-name STM32G030F6 \
+      --vendor-id 0x0001 --family-id 0x0001 \
+      --target-id-kind 0 \
+      --algorithm-id 1 \
+      --flash-start 0x08000000 --flash-size 0x8000 \
+      --erase-size 0x800 --program-unit 8 \
+      --mass-erase
+
+The input file must be the raw binary corresponding to the target image. The
+example intentionally leaves automatic target-ID matching disabled until the
+correct STM32G030 ID register and mask are confirmed.
 
 ## Building a package
 
