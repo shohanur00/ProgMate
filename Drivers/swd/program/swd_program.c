@@ -12,32 +12,12 @@
 #include "swd_program.h"
 #include "../../target/package/target_package.h"
 #include "../../target/target_flash.h"
+#include "../../target/target_validation.h"
 #include "../../target/cortex_m/cortex_m_core.h"
 
 
 /* Words handled per step in program and verify phases (1024 words = 4 KB). */
 #define PROG_CHUNK_WORDS          1024U
-
-/* CRC-32/IEEE (reflected polynomial 0xEDB88320). */
-static uint32_t Target_Package_CRC32(const uint8_t *data, uint32_t length)
-{
-    uint32_t crc = 0xFFFFFFFFUL;
-    uint32_t i;
-    uint8_t bit;
-
-    for (i = 0U; i < length; i++)
-    {
-        crc ^= data[i];
-        for (bit = 0U; bit < 8U; bit++)
-        {
-            crc = (crc >> 1U) ^ ((crc & 1U) ? 0xEDB88320UL : 0UL);
-        }
-    }
-    return crc ^ 0xFFFFFFFFUL;
-}
-
-
-
 
 /**
  * @brief Program an in-memory firmware package after validating its metadata.
@@ -47,35 +27,18 @@ SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
                                  const Target_ImagePackage_t *package,
                                  uint32_t *mismatches)
 {
-    const Target_PackageHeader_t *meta;
+    Target_ValidationReport_t validation;
+    SWD_Status_t status;
 
-    if ((target == NULL) || (package == NULL) ||
-        (package->image == NULL) || (mismatches == NULL))
-    {
-        return SWD_STATUS_INVALID_PARAM;
-    }
+    if (mismatches == NULL) return SWD_STATUS_INVALID_PARAM;
+    *mismatches = 0xFFFFFFFFUL;
 
-    meta = &package->metadata;
-    if ((meta->magic != TARGET_PACKAGE_MAGIC) ||
-        (meta->format_version != TARGET_PACKAGE_FORMAT_VERSION) ||
-        (meta->header_size != TARGET_PACKAGE_HEADER_SIZE) ||
-        (meta->image_size == 0U) ||
-        ((meta->image_size % sizeof(uint32_t)) != 0U) ||
-        (meta->image_size > meta->flash_size_bytes) ||
-        (meta->flash_start_address != target->flash_start) ||
-        (meta->flash_size_bytes != target->flash_size))
-    {
-        return SWD_STATUS_INVALID_PARAM;
-    }
-
-    if (Target_Package_CRC32((const uint8_t *)package->image,
-                             meta->image_size) != meta->image_crc32)
-    {
-        return SWD_STATUS_INVALID_PARAM;
-    }
+    /* Must pass before Program_Image can unlock or erase the target Flash. */
+    status = Target_ValidatePackage(target, package, &validation);
+    if (status != SWD_STATUS_OK) return status;
 
     return SWD_Program_Image(target, package->image,
-                             meta->image_size / sizeof(uint32_t),
+                             package->metadata.image_size / sizeof(uint32_t),
                              mismatches);
 }
 

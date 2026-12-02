@@ -1,36 +1,65 @@
 /**
- * @file    stm32g0_target.c
- * @brief   Bind the STM32G0 Flash driver to the generic target interface.
+ * STM32G0 identity reader and generic Flash-driver adapter.
  */
-
 #include "stm32g0_target.h"
 #include "stm32g0_flash.h"
+#include "../../../swd/swd.h"
+#include "../../../swd/mem/swd_mem.h"
+
+#define STM32G0_DBGMCU_IDCODE_ADDRESS 0x40015800UL
+#define STM32G0_FLASH_SIZE_ADDRESS    0x1FFF75E0UL
+#define CORTEX_M_CPUID_ADDRESS        0xE000ED00UL
+
+static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *info)
+{
+    SWD_Status_t status;
+    uint32_t flash_size_kb = 0U;
+    (void)context;
+
+    if (info == 0) { return SWD_STATUS_INVALID_PARAM; }
+
+    info->dp_idcode = 0U;
+    info->cpuid = 0U;
+    info->dbg_idcode = 0U;
+    info->flash_size_bytes = 0U;
+
+    status = SWD_ReadDPIDCODE(&info->dp_idcode);
+    if (status != SWD_STATUS_OK) { return status; }
+
+    status = SWD_Mem_Read32(CORTEX_M_CPUID_ADDRESS, &info->cpuid);
+    if (status != SWD_STATUS_OK) { return status; }
+
+    status = SWD_Mem_Read32(STM32G0_DBGMCU_IDCODE_ADDRESS, &info->dbg_idcode);
+    if (status != SWD_STATUS_OK) { return status; }
+
+    status = SWD_Mem_Read32(STM32G0_FLASH_SIZE_ADDRESS, &flash_size_kb);
+    if (status != SWD_STATUS_OK) { return status; }
+
+    info->flash_size_bytes = (flash_size_kb & 0xFFFFUL) * 1024UL;
+    return SWD_STATUS_OK;
+}
 
 static SWD_Status_t Target_Unlock(void *context)
 {
     (void)context;
     return STM32G0_Flash_Unlock();
 }
-
 static SWD_Status_t Target_Lock(void *context)
 {
     (void)context;
     return STM32G0_Flash_Lock();
 }
-
 static SWD_Status_t Target_EraseAll(void *context)
 {
     (void)context;
     return STM32G0_Flash_MassErase();
 }
-
 static SWD_Status_t Target_Program(void *context, uint32_t address,
                                    const uint32_t *data, uint32_t words)
 {
     (void)context;
     return STM32G0_Flash_Program(address, data, words);
 }
-
 static SWD_Status_t Target_Verify(void *context, uint32_t address,
                                   const uint32_t *data, uint32_t words,
                                   uint32_t *mismatches)
@@ -41,17 +70,28 @@ static SWD_Status_t Target_Verify(void *context, uint32_t address,
 
 static const Target_FlashOps_t s_stm32g0_flash_ops =
 {
-    .unlock    = Target_Unlock,
-    .lock      = Target_Lock,
+    .read_identity = Target_ReadIdentity,
+    .unlock = Target_Unlock,
+    .lock = Target_Lock,
     .erase_all = Target_EraseAll,
-    .program   = Target_Program,
-    .verify    = Target_Verify
+    .program = Target_Program,
+    .verify = Target_Verify
 };
 
 const Target_Flash_t STM32G0_FlashTarget =
 {
+    .vendor_id = TARGET_PACKAGE_VENDOR_STMICROELECTRONICS,
+    .family_id = TARGET_PACKAGE_FAMILY_STM32G0,
+    .algorithm_id = TARGET_PACKAGE_ALGORITHM_STM32G0,
+    .program_unit_bytes = STM32G0_FLASH_PROGRAM_UNIT,
     .flash_start = STM32G0_FLASH_START,
-    .flash_size  = STM32G0_FLASH_SIZE_BYTES,
-    .ops         = &s_stm32g0_flash_ops,
-    .context     = 0
+    .flash_size = STM32G0_FLASH_SIZE_BYTES,
+    .sram_start = STM32G0_SRAM_START,
+    .sram_size = STM32G0_SRAM_SIZE_BYTES,
+    .erase_unit_bytes = STM32G0_FLASH_ERASE_UNIT,
+    .capabilities = TARGET_CAP_SWD | TARGET_CAP_MASS_ERASE |
+                    TARGET_CAP_READ_MEMORY | TARGET_CAP_WRITE_MEMORY |
+                    TARGET_CAP_VERIFY,
+    .ops = &s_stm32g0_flash_ops,
+    .context = 0
 };

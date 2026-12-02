@@ -1,16 +1,19 @@
 #ifndef TARGET_FLASH_H
 #define TARGET_FLASH_H
-
-/**
- * @file    target_flash.h
- * @brief   MCU-independent Flash operations required by the SWD Program Engine.
- */
-
 #include <stdint.h>
 #include "../swd/swd_types.h"
 
 typedef struct
 {
+    uint32_t dp_idcode;
+    uint32_t cpuid;
+    uint32_t dbg_idcode;
+    uint32_t flash_size_bytes;
+} Target_RuntimeInfo_t;
+
+typedef struct
+{
+    SWD_Status_t (*read_identity)(void *context, Target_RuntimeInfo_t *info);
     SWD_Status_t (*unlock)(void *context);
     SWD_Status_t (*lock)(void *context);
     SWD_Status_t (*erase_all)(void *context);
@@ -21,16 +24,18 @@ typedef struct
                            uint32_t *mismatches);
 } Target_FlashOps_t;
 
-/**
- * @brief Description and operations for one selected target's Flash.
- *
- * flash_start and flash_size describe the writable image region. The context
- * pointer is passed unchanged to every operation and may be NULL.
- */
 typedef struct
 {
+    uint16_t vendor_id;
+    uint16_t family_id;
+    uint16_t algorithm_id;
+    uint16_t program_unit_bytes;
     uint32_t flash_start;
     uint32_t flash_size;
+    uint32_t sram_start;
+    uint32_t sram_size;
+    uint32_t erase_unit_bytes;
+    uint32_t capabilities;
     const Target_FlashOps_t *ops;
     void *context;
 } Target_Flash_t;

@@ -1,0 +1,165 @@
+/**
+ * Generic, non-destructive package and target validation.
+ */
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "target_validation.h"
+
+static uint32_t Validation_CRC32(const uint8_t *data, uint32_t length)
+{
+    uint32_t crc = 0xFFFFFFFFUL;
+    for (uint32_t i = 0U; i < length; i++)
+    {
+        crc ^= data[i];
+        for (uint8_t bit = 0U; bit < 8U; bit++)
+            crc = (crc >> 1U) ^ ((crc & 1U) ? 0xEDB88320UL : 0UL);
+    }
+    return crc ^ 0xFFFFFFFFUL;
+}
+
+static SWD_Status_t Validation_Fail(Target_ValidationReport_t *report,
+                                    Target_ValidationResult_t result)
+{
+    if (report != NULL)
+    {
+        report->result = result;
+        report->swd_status = SWD_STATUS_INVALID_PARAM;
+    }
+    return SWD_STATUS_INVALID_PARAM;
+}
+
+SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
+                                    const Target_ImagePackage_t *package,
+                                    Target_ValidationReport_t *report)
+{
+    const Target_PackageHeader_t *meta;
+    Target_PackageHeader_t header_copy;
+    Target_RuntimeInfo_t actual = {0U, 0U, 0U, 0U};
+    SWD_Status_t status;
+    uint32_t expected_package_size;
+    uint32_t device_id;
+    uint32_t revision_id;
+
+    if (report != NULL)
+    {
+        report->result = TARGET_VALIDATION_INVALID_ARGUMENT;
+        report->swd_status = SWD_STATUS_INVALID_PARAM;
+        report->actual = actual;
+    }
+
+    if ((target == NULL) || (package == NULL) || (package->image == NULL) ||
+        (target->ops == NULL) || (target->ops->read_identity == NULL))
+        return Validation_Fail(report, TARGET_VALIDATION_INVALID_ARGUMENT);
+
+    meta = &package->metadata;
+
+    if ((meta->magic != TARGET_PACKAGE_MAGIC) ||
+        (meta->format_version != TARGET_PACKAGE_FORMAT_VERSION) ||
+        (meta->header_size != TARGET_PACKAGE_HEADER_SIZE) ||
+        (meta->protocol_id != TARGET_PACKAGE_PROTOCOL_SWD) ||
+        (meta->image_size == 0U) ||
+        ((meta->image_size % sizeof(uint32_t)) != 0U) ||
+        (meta->image_offset < meta->header_size) ||
+        (meta->image_size > (UINT32_MAX - meta->image_offset)))
+        return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
+
+    expected_package_size = meta->image_offset + meta->image_size;
+    if ((meta->package_size != expected_package_size) ||
+        (meta->image_size > meta->flash_size_bytes) ||
+        (meta->program_unit_bytes == 0U) ||
+        ((meta->image_size % meta->program_unit_bytes) != 0U))
+        return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
+
+    /* header_crc32=0 is allowed for the current in-memory test package. */
+    if (meta->header_crc32 != 0U)
+    {
+        memcpy(&header_copy, meta, sizeof(header_copy));
+        header_copy.header_crc32 = 0U;
+        if (Validation_CRC32((const uint8_t *)&header_copy,
+                             (uint32_t)sizeof(header_copy)) != meta->header_crc32)
+            return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE_CRC);
+    }
+
+    if (Validation_CRC32((const uint8_t *)package->image,
+                         meta->image_size) != meta->image_crc32)
+        return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE_CRC);
+
+    if ((meta->target_vendor_id != target->vendor_id) ||
+        (meta->target_family_id != target->family_id) ||
+        (meta->algorithm_id != target->algorithm_id))
+        return Validation_Fail(report, TARGET_VALIDATION_REGISTRY_MISMATCH);
+
+    if ((meta->flash_start_address != target->flash_start) ||
+        (meta->flash_size_bytes != target->flash_size) ||
+        (meta->sram_start_address != target->sram_start) ||
+        (meta->sram_size_bytes != target->sram_size))
+        return Validation_Fail(report, TARGET_VALIDATION_MEMORY_MAP_MISMATCH);
+
+    if ((meta->erase_unit_bytes != target->erase_unit_bytes) ||
+        (meta->program_unit_bytes != target->program_unit_bytes))
+        return Validation_Fail(report, TARGET_VALIDATION_FLASH_GEOMETRY_MISMATCH);
+
+    if ((meta->required_capabilities & ~target->capabilities) != 0U)
+        return Validation_Fail(report, TARGET_VALIDATION_CAPABILITY_MISMATCH);
+
+    /* Runtime reads happen only after package-only checks have passed. */
+    status = target->ops->read_identity(target->context, &actual);
+    if (report != NULL)
+    {
+        report->actual = actual;
+        report->swd_status = status;
+    }
+    if (status != SWD_STATUS_OK)
+    {
+        if (report != NULL) report->result = TARGET_VALIDATION_IDENTITY_READ_ERROR;
+        return status;
+    }
+
+    if ((meta->dp_idcode_mask != 0U) &&
+        ((actual.dp_idcode & meta->dp_idcode_mask) !=
+         (meta->dp_idcode & meta->dp_idcode_mask)))
+    {
+        if (report != NULL) report->result = TARGET_VALIDATION_DPIDR_MISMATCH;
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    if ((meta->cpuid_mask != 0U) &&
+        ((actual.cpuid & meta->cpuid_mask) != (meta->cpuid & meta->cpuid_mask)))
+    {
+        if (report != NULL) report->result = TARGET_VALIDATION_CPUID_MISMATCH;
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    device_id = actual.dbg_idcode & 0x0FFFUL;
+    revision_id = (actual.dbg_idcode >> 16U) & 0xFFFFUL;
+
+    if ((meta->device_id_mask != 0U) &&
+        ((device_id & meta->device_id_mask) !=
+         ((uint32_t)meta->device_id & meta->device_id_mask)))
+    {
+        if (report != NULL) report->result = TARGET_VALIDATION_DEVICE_ID_MISMATCH;
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    if ((meta->revision_id_mask != 0U) &&
+        ((revision_id & meta->revision_id_mask) !=
+         ((uint32_t)meta->revision_id & meta->revision_id_mask)))
+    {
+        if (report != NULL) report->result = TARGET_VALIDATION_REVISION_MISMATCH;
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    if (actual.flash_size_bytes != target->flash_size)
+    {
+        if (report != NULL) report->result = TARGET_VALIDATION_FLASH_SIZE_MISMATCH;
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    if (report != NULL)
+    {
+        report->result = TARGET_VALIDATION_PASS;
+        report->swd_status = SWD_STATUS_OK;
+    }
+    return SWD_STATUS_OK;
+}

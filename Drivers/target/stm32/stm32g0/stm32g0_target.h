@@ -1,17 +1,14 @@
 #ifndef STM32G0_TARGET_H
 #define STM32G0_TARGET_H
-
-/**
- * @file    stm32g0_target.h
- * @brief   STM32G0 target descriptor used by the generic SWD Program Engine.
- */
-
 #include "../../target_flash.h"
+#include "../../package/target_package_format.h"
 
-/* STM32G030F6: 32 KB user Flash. Keep geometry defined in one place. */
-#define STM32G0_FLASH_START       0x08000000UL
-#define STM32G0_FLASH_SIZE_BYTES  (32UL * 1024UL)
+#define STM32G0_FLASH_START        0x08000000UL
+#define STM32G0_FLASH_SIZE_BYTES   (32UL * 1024UL)
+#define STM32G0_SRAM_START         0x20000000UL
+#define STM32G0_SRAM_SIZE_BYTES    (8UL * 1024UL)
+#define STM32G0_FLASH_ERASE_UNIT   2048UL
+#define STM32G0_FLASH_PROGRAM_UNIT 8U
 
 extern const Target_Flash_t STM32G0_FlashTarget;
-
 #endif /* STM32G0_TARGET_H */
