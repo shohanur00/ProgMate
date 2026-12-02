@@ -23,7 +23,7 @@
  *
  * Target limits (temporary):
  *   - The image is written at 0x08000000 (start of Flash).
- *   - The target Flash size is fixed in swd_flash.c (STM32G030F6, 32 KB).
+ *   - The target Flash size is fixed in the STM32G0 target Flash driver (STM32G030F6, 32 KB).
  */
 
 #include <stdint.h>
