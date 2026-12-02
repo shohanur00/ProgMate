@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "stm32g0_flash.h"
+#include "stm32g0_target.h"
 #include "../../../swd/mem/swd_mem.h"
 
 
@@ -20,13 +21,13 @@
  * Target constants
  * -------------------------------------------------------------------------- */
 
-#define G0F_FLASH_START         0x08000000UL
+#define G0F_FLASH_START         STM32G0_FLASH_START
 
 /*
  * Temporary: STM32G030F6 (32 KB). Later this should come from the target layer
  * (Flash size register at 0x1FFF75E0).
  */
-#define G0F_FLASH_MAX           (32UL * 1024UL)
+#define G0F_FLASH_MAX           STM32G0_FLASH_SIZE_BYTES
 
 /* Flash controller registers */
 #define G0F_REG_BASE            0x40022000UL
