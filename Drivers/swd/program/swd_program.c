@@ -15,6 +15,9 @@
 #include "../../target/cortex_m/cortex_m_core.h"
 
 
+/* Words handled per step in program and verify phases (1024 words = 4 KB). */
+#define PROG_CHUNK_WORDS          1024U
+
 /* CRC-32/IEEE (reflected polynomial 0xEDB88320). */
 static uint32_t Target_Package_CRC32(const uint8_t *data, uint32_t length)
 {
@@ -33,8 +36,7 @@ static uint32_t Target_Package_CRC32(const uint8_t *data, uint32_t length)
     return crc ^ 0xFFFFFFFFUL;
 }
 
-/* Words handled per step in program and verify phases (1024 words = 4 KB). */
-#define PROG_CHUNK_WORDS          1024U
+
 
 
 /**
