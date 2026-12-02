@@ -1028,3 +1028,42 @@ const uint32_t g_target_image[G_TARGET_IMAGE_WORDS] =
     0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL,
     0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL,
 };
+
+ 
+/* In-memory package descriptor: metadata and image remain separate objects. */
+const Target_ImagePackage_t g_target_package =
+{
+    .metadata =
+    {
+        .magic = TARGET_PACKAGE_MAGIC,
+        .format_version = TARGET_PACKAGE_FORMAT_VERSION,
+        .header_size = TARGET_PACKAGE_HEADER_SIZE,
+        .package_size = TARGET_PACKAGE_HEADER_SIZE + G_TARGET_IMAGE_BYTES,
+        .header_crc32 = 0UL, /* Not serialized; no header CRC in RAM test mode. */
+        .image_crc32 = 0x6409ED90UL,
+        .image_offset = TARGET_PACKAGE_HEADER_SIZE,
+        .image_size = G_TARGET_IMAGE_BYTES,
+        .target_vendor_id = TARGET_PACKAGE_VENDOR_STMICROELECTRONICS,
+        .target_family_id = TARGET_PACKAGE_FAMILY_STM32G0,
+        .target_id_kind = TARGET_PACKAGE_ID_NONE,
+        .protocol_id = TARGET_PACKAGE_PROTOCOL_SWD,
+        .algorithm_id = TARGET_PACKAGE_ALGORITHM_STM32G0,
+        .target_id_value = 0UL,
+        .target_id_mask = 0UL,
+        .flash_start_address = 0x08000000UL,
+        .flash_size_bytes = 32UL * 1024UL,
+        .erase_unit_bytes = 2048UL,
+        .program_unit_bytes = 8U,
+        .package_flags = TARGET_PACKAGE_FLAG_VERIFY |
+                         TARGET_PACKAGE_FLAG_MASS_ERASE |
+                         TARGET_PACKAGE_FLAG_RAW_BINARY,
+        .firmware_version_major = 1U,
+        .firmware_version_minor = 0U,
+        .firmware_version_patch = 0U,
+        .build_timestamp = 0UL,
+        .firmware_name = "STM32G030F6P6 Bootloader",
+        .target_name = "STM32G030F6P6",
+        .reserved = {0U}
+    },
+    .image = g_target_image
+};
