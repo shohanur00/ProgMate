@@ -10,10 +10,28 @@
 #include <stdint.h>
 
 #include "swd_program.h"
-#include "../test/target_image.h"
-#include "../../target/package/target_package_format.h"
+#include "../../target/package/target_package.h"
 #include "../../target/target_flash.h"
 #include "../../target/cortex_m/cortex_m_core.h"
+
+
+/* CRC-32/IEEE (reflected polynomial 0xEDB88320). */
+static uint32_t Target_Package_CRC32(const uint8_t *data, uint32_t length)
+{
+    uint32_t crc = 0xFFFFFFFFUL;
+    uint32_t i;
+    uint8_t bit;
+
+    for (i = 0U; i < length; i++)
+    {
+        crc ^= data[i];
+        for (bit = 0U; bit < 8U; bit++)
+        {
+            crc = (crc >> 1U) ^ ((crc & 1U) ? 0xEDB88320UL : 0UL);
+        }
+    }
+    return crc ^ 0xFFFFFFFFUL;
+}
 
 /* Words handled per step in program and verify phases (1024 words = 4 KB). */
 #define PROG_CHUNK_WORDS          1024U
@@ -29,7 +47,8 @@ SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
 {
     const Target_PackageHeader_t *meta;
 
-    if ((package == NULL) || (package->image == NULL))
+    if ((target == NULL) || (package == NULL) ||
+        (package->image == NULL) || (mismatches == NULL))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
@@ -43,6 +62,12 @@ SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
         (meta->image_size > meta->flash_size_bytes) ||
         (meta->flash_start_address != target->flash_start) ||
         (meta->flash_size_bytes != target->flash_size))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    if (Target_Package_CRC32((const uint8_t *)package->image,
+                             meta->image_size) != meta->image_crc32)
     {
         return SWD_STATUS_INVALID_PARAM;
     }
