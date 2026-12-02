@@ -9,7 +9,7 @@
 
 #include "swd_program.h"
 #include "../flash/swd_flash.h"
-#include "../mem/swd_mem.h"
+#include "../../target/cortex_m/cortex_m_core.h"
 
 
 /* --------------------------------------------------------------------------
@@ -24,14 +24,6 @@
  * Validate the complete image against this limit BEFORE unlocking/erasing.
  */
 #define PROG_FLASH_SIZE_BYTES     (32UL * 1024UL)
-
-/* Debug Halting Control and Status Register */
-#define PROG_DHCSR                0xE000EDF0UL
-#define PROG_DHCSR_RELEASE        0xA05F0000UL   /* DBGKEY, C_HALT and C_DEBUGEN cleared */
-
-/* Application Interrupt and Reset Control Register */
-#define PROG_AIRCR                0xE000ED0CUL
-#define PROG_AIRCR_SYSRESETREQ    0x05FA0004UL   /* VECTKEY | SYSRESETREQ */
 
 
 /* --------------------------------------------------------------------------
@@ -161,11 +153,11 @@ SWD_Status_t SWD_Program_RunTarget(void)
 {
     SWD_Status_t status;
 
-    status = SWD_Mem_Write32(PROG_DHCSR, PROG_DHCSR_RELEASE);
+    status = CortexM_Run();
     if (status != SWD_STATUS_OK) { return status; }
 
-    /* The target resets right after this write, so the answer may be lost. */
-    (void)SWD_Mem_Write32(PROG_AIRCR, PROG_AIRCR_SYSRESETREQ);
+    /* The target resets right after this request, so its response may be lost. */
+    (void)CortexM_RequestSystemReset();
 
     return SWD_STATUS_OK;
 }
