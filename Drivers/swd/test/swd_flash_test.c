@@ -7,6 +7,7 @@
 #include "../mem/swd_mem.h"
 #include "../flash/swd_flash.h"
 #include "../program/swd_program.h"
+#include "../../target/cortex_m/cortex_m_core.h"
 #include "target_image.h"
 
 #include "logger/frontend/logger.h"
@@ -30,10 +31,6 @@
 
 #define TEST_BLOCK_ADDRESS          0x08000400UL
 #define TEST_BLOCK_WORDS            256U            /* 1 KB */
-
-#define TEST_CORTEX_DHCSR           0xE000EDF0UL
-#define TEST_DHCSR_HALT             0xA05F0003UL    /* DBGKEY | C_HALT | C_DEBUGEN */
-#define TEST_DHCSR_RESUME           0xA05F0000UL    /* DBGKEY */
 
 #define TEST_FLASH_CR_ADDR          0x40022014UL
 #define TEST_FLASH_CR_LOCK          (1UL << 31U)
@@ -172,7 +169,7 @@ static bool Attach(void)
         return false;
     }
 
-    status = SWD_Mem_Write32(TEST_CORTEX_DHCSR, TEST_DHCSR_HALT);
+    status = CortexM_Halt();
     if (status != SWD_STATUS_OK)
     {
         LOG_ERROR(LOG_MODULE_SWD, "FLASH TEST: Halt failed: %s", StatusName(status));
@@ -415,7 +412,7 @@ void SWD_FlashTestSafe(void)
     Summary();
 
     /* Flash was not touched, so the target firmware can run again. */
-    (void)SWD_Mem_Write32(TEST_CORTEX_DHCSR, TEST_DHCSR_RESUME);
+    (void)CortexM_Run();
 }
 
 
