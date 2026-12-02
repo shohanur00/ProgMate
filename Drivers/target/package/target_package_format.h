@@ -42,6 +42,10 @@
 #define TARGET_PACKAGE_FLAG_MASS_ERASE     (1U << 1)
 #define TARGET_PACKAGE_FLAG_RAW_BINARY     (1U << 2)
 
+/* ProgMate-internal vendor/family registry identifiers. */
+#define TARGET_PACKAGE_VENDOR_STMICROELECTRONICS (0x0001U)
+#define TARGET_PACKAGE_FAMILY_STM32G0             (0x0001U)
+
 /* ProgMate-internal algorithm identifiers. */
 #define TARGET_PACKAGE_ALGORITHM_NONE      (0U)
 #define TARGET_PACKAGE_ALGORITHM_STM32G0   (1U)
