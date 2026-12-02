@@ -1,6 +1,14 @@
 #ifndef SWD_FLASH_TEST_H
 #define SWD_FLASH_TEST_H
 
+
+/*
+ * DESTRUCTIVE: tests STM32G0 single-page erase using the first two 2 KB pages.
+ * Erases both pages, programs test patterns, erases page 0 only, then checks
+ * page 0 is blank and page 1 remains unchanged. Leaves target halted.
+ */
+void SWD_FlashTestPageErase(void);
+
 #ifdef __cplusplus
 extern "C" {
 #endif
