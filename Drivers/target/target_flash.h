@@ -7,7 +7,7 @@
  */
 
 #include <stdint.h>
-#include "../../swd/swd_types.h"
+#include "../swd/swd_types.h"
 
 typedef struct
 {
