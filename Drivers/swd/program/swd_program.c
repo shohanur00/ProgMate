@@ -10,11 +10,47 @@
 #include <stdint.h>
 
 #include "swd_program.h"
+#include "../test/target_image.h"
+#include "../../target/package/target_package_format.h"
 #include "../../target/target_flash.h"
 #include "../../target/cortex_m/cortex_m_core.h"
 
 /* Words handled per step in program and verify phases (1024 words = 4 KB). */
 #define PROG_CHUNK_WORDS          1024U
+
+
+/**
+ * @brief Program an in-memory firmware package after validating its metadata.
+ * The package image is not copied; the engine programs directly from its array.
+ */
+SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
+                                 const Target_ImagePackage_t *package,
+                                 uint32_t *mismatches)
+{
+    const Target_PackageHeader_t *meta;
+
+    if ((package == NULL) || (package->image == NULL))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    meta = &package->metadata;
+    if ((meta->magic != TARGET_PACKAGE_MAGIC) ||
+        (meta->format_version != TARGET_PACKAGE_FORMAT_VERSION) ||
+        (meta->header_size != TARGET_PACKAGE_HEADER_SIZE) ||
+        (meta->image_size == 0U) ||
+        ((meta->image_size % sizeof(uint32_t)) != 0U) ||
+        (meta->image_size > meta->flash_size_bytes) ||
+        (meta->flash_start_address != target->flash_start) ||
+        (meta->flash_size_bytes != target->flash_size))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    return SWD_Program_Image(target, package->image,
+                             meta->image_size / sizeof(uint32_t),
+                             mismatches);
+}
 
 static void Report(SWD_Program_ProgressCb_t cb, void *ctx,
                    SWD_Program_Phase_t phase, uint32_t done, uint32_t total)
