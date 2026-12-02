@@ -17,7 +17,7 @@
 #include <stdint.h>
 #include "../swd_types.h"
 #include "../../target/target_flash.h"
-#include "../test/target_image.h"
+#include "../../target/package/target_package.h"
 
 /* --------------------------------------------------------------------------
  * Progress reporting
