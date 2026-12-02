@@ -24,7 +24,7 @@
  *
  * Target limits (temporary):
  *   - STM32G030F6, Flash 0x08000000 .. 0x08007FFF (32 KB), hardcoded in
- *     swd_flash.c until a target abstraction layer exists.
+ *     stm32g0_flash.c as a target-specific implementation.
  *   - Any address range outside this Flash is rejected with
  *     SWD_STATUS_INVALID_PARAM before anything is written.
  *
