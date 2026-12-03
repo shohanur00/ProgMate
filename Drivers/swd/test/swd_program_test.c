@@ -69,7 +69,7 @@ void SWD_TestProgramImage(void)
     }
 
     LOG_INFO(LOG_MODULE_SWD,
-             "Image size: %d bytes (%d words)",
+             "Image size: %lu bytes (%lu words)",
              (unsigned long)g_target_package.metadata.image_size,
              (unsigned long)(g_target_package.metadata.image_size / 4U));
 
