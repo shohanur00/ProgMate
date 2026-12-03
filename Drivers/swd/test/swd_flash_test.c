@@ -605,7 +605,7 @@ void SWD_FlashTestImageF4(void)
     LOG_INFO(LOG_MODULE_SWD,
              "STM32F401RCT6 PACKAGE: mass erase + program %d bytes (%d words), DESTRUCTIVE",
              (int)G_TARGET_IMAGE_BYTES, (int)G_TARGET_IMAGE_WORDS);
-    LOG_WARN(LOG_MODULE_SWD,
+    LOG_WARNING(LOG_MODULE_SWD,
              "F4 test payload is G0 firmware data; target will remain halted and will NOT be reset/run");
 
     ResetCounters();

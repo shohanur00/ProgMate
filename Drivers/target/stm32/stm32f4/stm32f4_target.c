@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include "stm32f4_target.h"
 #include "stm32f4_flash.h"
 #include "../../../swd/swd.h"
