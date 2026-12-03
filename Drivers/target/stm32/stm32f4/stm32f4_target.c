@@ -156,10 +156,27 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     if (status != SWD_STATUS_OK) return status;
 
     device_id = info->dbg_idcode & STM32F4_DEVICE_ID_MASK;
-    if (device_id == STM32F4_DEVICE_ID_F401_BC)
-        info->sram_size_bytes = 64UL * 1024UL;
-    else if (device_id == STM32F4_DEVICE_ID_F401_DE)
-        info->sram_size_bytes = 96UL * 1024UL;
+    /* Validate the contiguous system SRAM window; separate CCM is excluded. */
+    switch (device_id)
+    {
+        case STM32F4_DEVICE_ID_F401_BC:
+            info->sram_size_bytes = 64UL * 1024UL;
+            break;
+        case STM32F4_DEVICE_ID_F401_DE:
+            info->sram_size_bytes = 96UL * 1024UL;
+            break;
+        case STM32F4_DEVICE_ID_F411:
+        case STM32F4_DEVICE_ID_F446:
+        case STM32F4_DEVICE_ID_F405_F407:
+            info->sram_size_bytes = 128UL * 1024UL;
+            break;
+        case STM32F4_DEVICE_ID_F412:
+            info->sram_size_bytes = 256UL * 1024UL;
+            break;
+        default:
+            info->sram_size_bytes = 0U;
+            break;
+    }
     if (info->sram_size_bytes != 0U)
         info->sram_start_address = STM32F4_SRAM_START;
 
