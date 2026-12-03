@@ -589,7 +589,7 @@ void SWD_FlashTestImage(void)
     Summary();
 }
 
-/* DESTRUCTIVE: F401RCT6 mass erase, program and verify. Never boots the test payload. */
+/* DESTRUCTIVE: F401RCT6 mass erase, program, verify and run the PC13 blink firmware. */
 void SWD_FlashTestImageF4(void)
 {
     static uint32_t s_runs = 0U;
@@ -604,9 +604,10 @@ void SWD_FlashTestImageF4(void)
 
     LOG_INFO(LOG_MODULE_SWD,
              "STM32F401RCT6 PACKAGE: mass erase + program %d bytes (%d words), DESTRUCTIVE",
-             (int)G_TARGET_IMAGE_BYTES, (int)G_TARGET_IMAGE_WORDS);
-    LOG_WARNING(LOG_MODULE_SWD,
-             "F4 test payload is G0 firmware data; target will remain halted and will NOT be reset/run");
+             (int)g_target_package_f4.metadata.image_size,
+             (int)(g_target_package_f4.metadata.image_size / sizeof(uint32_t)));
+    LOG_INFO(LOG_MODULE_SWD,
+             "F4 firmware: PC13 toggles every 200 ms; target will run after verify");
 
     ResetCounters();
     if (!Attach()) return;
@@ -635,7 +636,17 @@ void SWD_FlashTestImageF4(void)
     LOG_INFO(LOG_MODULE_SWD, "F4 PACKAGE: mismatches = %d, took %d ticks",
              (int)mismatches, (int)(t1 - t0));
     Check("F4 package verify: 0 mismatches", mismatches == 0U);
-    Summary();
+    if (mismatches != 0U)
+    {
+        Summary();
+        return;
+    }
 
-    /* Intentionally do not call SWD_Program_RunTarget(): payload is not F401 firmware. */
+    if (!Expect("release and reset F4 target", SWD_Program_RunTarget(), SWD_STATUS_OK))
+    {
+        Summary();
+        return;
+    }
+
+    Summary();
 }

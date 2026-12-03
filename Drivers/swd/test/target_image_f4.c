@@ -2,10 +2,20 @@
 #include "../../target/stm32/stm32f4/stm32f4_target.h"
 
 /*
- * The payload is reused only as a programming/verify test image.
- * It was built for STM32G030 and MUST NOT be executed on STM32F401.
- * The F4 test deliberately leaves the target halted after verification.
+ * STM32F401RCT6 standalone PC13 blink firmware.
+ * HSI = 16 MHz; SysTick provides a 1 ms timebase.
+ * PC13 toggles every 200 ms (200 ms ON, 200 ms OFF).
+ * Cortex-M4 Thumb image linked at 0x08000000.
+ * Binary excludes RAM .bss; g_ms_ticks is explicitly initialized at startup.
  */
+#define F4_PC13_IMAGE_BYTES 200UL
+#define F4_PC13_IMAGE_WORDS (F4_PC13_IMAGE_BYTES / sizeof(uint32_t))
+
+static const uint32_t g_target_image_f4[F4_PC13_IMAGE_WORDS] =
+{
+    0x20010000UL, 0x08000041UL, 0x080000B5UL, 0x080000B5UL, 0x080000B5UL, 0x080000B5UL, 0x080000B5UL, 0x00000000UL, 0x00000000UL, 0x00000000UL, 0x00000000UL, 0x080000B5UL, 0x080000B5UL, 0x00000000UL, 0x080000B5UL, 0x080000B9UL, 0x22014818UL, 0xF6434B1AUL, 0x6801647FUL, 0x0104F041UL, 0x68006001UL, 0x68014814UL, 0x619BF362UL, 0x60012200UL, 0xF4216841UL, 0x60415100UL, 0xF0216881UL, 0x60816140UL, 0xF02168C1UL, 0x60C16140UL, 0xF4216941UL, 0x61415100UL, 0x600A490AUL, 0x609A605CUL, 0x601A2207UL, 0x680B680AUL, 0x2BC81A9BUL, 0x6943D3FBUL, 0xF48332C8UL, 0x61435300UL, 0xBF00E7F5UL, 0x40023830UL, 0x40020800UL, 0x20000000UL, 0xE000E010UL, 0xD4D4E7FEUL, 0x68014802UL, 0x60013101UL, 0xBF004770UL, 0x20000000UL
+};
+
 const Target_ImagePackage_t g_target_package_f4 =
 {
     .metadata =
@@ -13,11 +23,11 @@ const Target_ImagePackage_t g_target_package_f4 =
         .magic = TARGET_PACKAGE_MAGIC,
         .format_version = TARGET_PACKAGE_FORMAT_VERSION,
         .header_size = TARGET_PACKAGE_HEADER_SIZE,
-        .package_size = TARGET_PACKAGE_HEADER_SIZE + G_TARGET_IMAGE_BYTES,
+        .package_size = TARGET_PACKAGE_HEADER_SIZE + F4_PC13_IMAGE_BYTES,
         .header_crc32 = 0UL,
-        .image_crc32 = 0x6409ED90UL,
+        .image_crc32 = 0x1D940A77UL,
         .image_offset = TARGET_PACKAGE_HEADER_SIZE,
-        .image_size = G_TARGET_IMAGE_BYTES,
+        .image_size = F4_PC13_IMAGE_BYTES,
         .target_vendor_id = TARGET_PACKAGE_VENDOR_STMICROELECTRONICS,
         .target_family_id = TARGET_PACKAGE_FAMILY_STM32F4,
         .target_id_kind = TARGET_PACKAGE_ID_NONE,
@@ -48,9 +58,9 @@ const Target_ImagePackage_t g_target_package_f4 =
         .firmware_version_minor = 0U,
         .firmware_version_patch = 0U,
         .build_timestamp = 0UL,
-        .firmware_name = "ProgMate F4 Flash Test",
+        .firmware_name = "STM32F401 PC13 Blink",
         .target_name = "STM32F401RCT6",
         .reserved = {0U}
     },
-    .image = g_target_image
+    .image = g_target_image_f4
 };
