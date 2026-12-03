@@ -24,8 +24,6 @@
 
 #define G0F_FLASH_START         STM32G0_FLASH_START
 
-/* Runtime Flash capacity reported by the connected target. */
-static uint32_t s_flash_size = STM32G0_FLASH_SIZE_BYTES;
 
 /* Flash controller registers */
 #define G0F_REG_BASE            0x40022000UL
@@ -74,32 +72,34 @@ static uint32_t s_flash_size = STM32G0_FLASH_SIZE_BYTES;
  * Private helpers
  * -------------------------------------------------------------------------- */
 
-SWD_Status_t STM32G0_Flash_SetSize(uint32_t bytes)
+SWD_Status_t STM32G0_Flash_SetSize(STM32G0_FlashContext_t *context, uint32_t bytes)
 {
-    if ((bytes == 0U) ||
+    if ((context == NULL) || (bytes == 0U) ||
         (bytes > STM32G0_FLASH_MAX_SIZE_BYTES) ||
         ((bytes % STM32G0_FLASH_ERASE_UNIT) != 0U))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
 
-    s_flash_size = bytes;
+    context->flash_size_bytes = bytes;
     return SWD_STATUS_OK;
 }
 
 
 /* True if [address, address + words * 4) is word-aligned and inside the Flash. */
-static bool Flash_RangeValid(uint32_t address, uint32_t words)
+static bool Flash_RangeValid(const STM32G0_FlashContext_t *context,
+                             uint32_t address, uint32_t words)
 {
     uint32_t offset;
 
+    if ((context == NULL) || (context->flash_size_bytes == 0U)) { return false; }
     if ((address & 3UL) != 0U)          { return false; }
     if (address < G0F_FLASH_START)      { return false; }
 
     offset = address - G0F_FLASH_START;
-    if (offset > s_flash_size)         { return false; }
+    if (offset > context->flash_size_bytes)         { return false; }
 
-    return (words <= ((s_flash_size - offset) / 4UL));
+    return (words <= ((context->flash_size_bytes - offset) / 4UL));
 }
 
 
@@ -250,7 +250,8 @@ SWD_Status_t STM32G0_Flash_MassErase(void)
 }
 
 
-SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size)
+SWD_Status_t STM32G0_Flash_EraseRange(const STM32G0_FlashContext_t *context,
+                                     uint32_t address, uint32_t size)
 {
     SWD_Status_t status;
     uint32_t offset;
@@ -258,7 +259,7 @@ SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size)
     uint32_t page_count;
     uint32_t sr = 0U;
 
-    if ((size == 0U) ||
+    if ((context == NULL) || (context->flash_size_bytes == 0U) || (size == 0U) ||
         ((address % STM32G0_FLASH_ERASE_UNIT) != 0U) ||
         ((size % STM32G0_FLASH_ERASE_UNIT) != 0U) ||
         (address < G0F_FLASH_START))
@@ -267,7 +268,8 @@ SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size)
     }
 
     offset = address - G0F_FLASH_START;
-    if ((offset >= s_flash_size) || (size > (s_flash_size - offset)))
+    if ((offset >= context->flash_size_bytes) ||
+        (size > (context->flash_size_bytes - offset)))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
@@ -382,12 +384,13 @@ static SWD_Status_t Flash_ProgramDW(uint32_t address,
 }
 
 
-SWD_Status_t STM32G0_Flash_Program(uint32_t address, const uint32_t *data, uint32_t words)
+SWD_Status_t STM32G0_Flash_Program(const STM32G0_FlashContext_t *context,
+                                   uint32_t address, const uint32_t *data, uint32_t words)
 {
     SWD_Status_t status;
 
     if ((data == NULL) || ((address & 7UL) != 0U) || ((words & 1U) != 0U) ||
-        !Flash_RangeValid(address, words))
+        !Flash_RangeValid(context, address, words))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
@@ -418,15 +421,16 @@ SWD_Status_t STM32G0_Flash_Program(uint32_t address, const uint32_t *data, uint3
  * Verify / blank check
  * -------------------------------------------------------------------------- */
 
-SWD_Status_t STM32G0_Flash_Verify(uint32_t address, const uint32_t *data,
-                              uint32_t words, uint32_t *mismatches)
+SWD_Status_t STM32G0_Flash_Verify(const STM32G0_FlashContext_t *context,
+                                  uint32_t address, const uint32_t *data,
+                                  uint32_t words, uint32_t *mismatches)
 {
     SWD_Status_t status;
     uint32_t buffer[G0F_READ_CHUNK_WORDS];
     uint32_t done;
     uint32_t chunk;
 
-    if ((data == NULL) || (mismatches == NULL) || !Flash_RangeValid(address, words))
+    if ((data == NULL) || (mismatches == NULL) || !Flash_RangeValid(context, address, words))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
@@ -451,14 +455,15 @@ SWD_Status_t STM32G0_Flash_Verify(uint32_t address, const uint32_t *data,
 }
 
 
-SWD_Status_t STM32G0_Flash_BlankCheck(uint32_t address, uint32_t words, uint32_t *non_blank)
+SWD_Status_t STM32G0_Flash_BlankCheck(const STM32G0_FlashContext_t *context,
+                                      uint32_t address, uint32_t words, uint32_t *non_blank)
 {
     SWD_Status_t status;
     uint32_t buffer[G0F_READ_CHUNK_WORDS];
     uint32_t done;
     uint32_t chunk;
 
-    if ((non_blank == NULL) || !Flash_RangeValid(address, words))
+    if ((non_blank == NULL) || !Flash_RangeValid(context, address, words))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
