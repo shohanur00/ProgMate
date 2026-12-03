@@ -234,13 +234,6 @@ static SWD_Status_t ProgramImageWithErase(
 
 SWD_Status_t SWD_Program_RunTarget(void)
 {
-    SWD_Status_t status;
-
-    status = CortexM_Run();
-    if (status != SWD_STATUS_OK) { return status; }
-
-    /* The target resets right after this request, so its response may be lost. */
-    (void)CortexM_RequestSystemReset();
-
-    return SWD_STATUS_OK;
+    /* Reset while halted; the reset clears the halt state and starts the image. */
+    return CortexM_ResetAndRun();
 }
