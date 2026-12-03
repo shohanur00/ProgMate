@@ -36,7 +36,12 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     if (status != SWD_STATUS_OK) { return status; }
 
     info->flash_size_bytes = (flash_size_kb & 0xFFFFUL) * 1024UL;
-    (void)STM32G0_Flash_SetSize(info->flash_size_bytes);
+    status = STM32G0_Flash_SetSize(info->flash_size_bytes);
+    if (status != SWD_STATUS_OK)
+    {
+        info->flash_size_bytes = 0U;
+        return status;
+    }
     return SWD_STATUS_OK;
 }
 

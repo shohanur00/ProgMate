@@ -14,7 +14,8 @@
 #define STM32F4_DEVICE_ID_MASK          0x0FFFUL
 #define STM32F4_DEVICE_ID_F405_F407    0x0413UL
 #define STM32F4_DEVICE_ID_F446         0x0421UL
-#define STM32F4_DEVICE_ID_F401         0x0423UL
+#define STM32F4_DEVICE_ID_F401_BC      0x0423UL
+#define STM32F4_DEVICE_ID_F401_DE      0x0433UL
 #define STM32F4_DEVICE_ID_F411         0x0431UL
 #define STM32F4_DEVICE_ID_F412         0x0441UL
 
@@ -63,7 +64,8 @@ static uint32_t Target_GetMaximumFlashSize(uint32_t device_id)
     switch (device_id)
     {
         /* Group A: F401, F411 and F446 share the same sector pattern. */
-        case STM32F4_DEVICE_ID_F401:
+        case STM32F4_DEVICE_ID_F401_BC:
+        case STM32F4_DEVICE_ID_F401_DE:
         case STM32F4_DEVICE_ID_F411:
         case STM32F4_DEVICE_ID_F446:
             return STM32F4_FLASH_512KB;
@@ -82,9 +84,12 @@ static bool Target_IsFlashSizeSupported(uint32_t device_id, uint32_t size_bytes)
 {
     switch (device_id)
     {
-        case STM32F4_DEVICE_ID_F401:
+        case STM32F4_DEVICE_ID_F401_BC:
             return (size_bytes == STM32F4_FLASH_128KB) ||
-                   (size_bytes == STM32F4_FLASH_256KB) ||
+                   (size_bytes == STM32F4_FLASH_256KB);
+
+        case STM32F4_DEVICE_ID_F401_DE:
+            return (size_bytes == STM32F4_FLASH_256KB) ||
                    (size_bytes == STM32F4_FLASH_384KB) ||
                    (size_bytes == STM32F4_FLASH_512KB);
 
