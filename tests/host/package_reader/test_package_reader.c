@@ -83,7 +83,7 @@ static void Test_BadHeaderCrc(void)
     Target_PackageReaderReport_t report;
 
     BuildPackage(bytes, 0U);
-    bytes[20] ^= 0x01U;
+    bytes[12] ^= 0x01U;
     assert(Target_PackageReader_Open(&reader, &storage, 0U, &report) ==
            TARGET_PACKAGE_READER_BAD_HEADER_CRC);
 }
