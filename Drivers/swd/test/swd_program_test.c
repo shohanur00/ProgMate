@@ -7,10 +7,28 @@
 #include "target_image.h"
 
 #include "logger/frontend/logger.h"
-
+#include "progress/progress.h"
+#include "progress/progress_serial.h"
 
 
 static bool s_program_test_done = false;
+
+/* Keep phase indices aligned with SWD_Program_Phase_t. */
+static const Progress_Stage_t s_program_stages[] =
+{
+    { "ERASE",   1U  },
+    { "PROGRAM", 85U },
+    { "VERIFY",  14U }
+};
+
+static void OnProgramProgress(SWD_Program_Phase_t phase,
+                              uint32_t done,
+                              uint32_t total,
+                              void *context)
+{
+    (void)context;
+    Progress_Update((uint8_t)phase, done, total);
+}
 
 void SWD_TestProgramImage(void)
 {
@@ -18,7 +36,7 @@ void SWD_TestProgramImage(void)
     uint32_t mismatches = 0U;
     Target_ValidationReport_t validation;
 
-    if (s_program_test_done) 
+    if (s_program_test_done)
     {
         return;
     }
@@ -29,7 +47,7 @@ void SWD_TestProgramImage(void)
     LOG_INFO(LOG_MODULE_SWD, "PROGRAM IMAGE TEST: START");
     LOG_INFO(LOG_MODULE_SWD, "================================");
 
-    /* Step 1: Validate image */
+    /* Step 1: Validate image. */
     if ((g_target_package.metadata.image_size == 0U) ||
         ((g_target_package.metadata.image_size & 7U) != 0U))
     {
@@ -87,11 +105,19 @@ void SWD_TestProgramImage(void)
 
     LOG_INFO(LOG_MODULE_SWD, "Target debug access: READY");
 
-    /* Step 6: Program and verify */
-    LOG_INFO(LOG_MODULE_SWD,
-             "Programming started (DESTRUCTIVE)");
+    /* Step 6: Program and verify with shared progress reporting. */
+    LOG_INFO(LOG_MODULE_SWD, "Programming started (DESTRUCTIVE)");
 
-    status = SWD_Program_Package(&g_target_package, &mismatches, &validation);
+    Progress_Start(s_program_stages,
+                   (uint8_t)(sizeof(s_program_stages) / sizeof(s_program_stages[0])),
+                   ProgressSink_Serial,
+                   NULL);
+
+    status = SWD_Program_PackageWithProgress(&g_target_package,
+                                             &mismatches,
+                                             OnProgramProgress,
+                                             NULL,
+                                             &validation);
 
     LOG_INFO(LOG_MODULE_SWD, "Package validation: %s",
              Target_ValidationResultName(validation.result));
@@ -103,14 +129,15 @@ void SWD_TestProgramImage(void)
 
     if (status != SWD_STATUS_OK)
     {
-        LOG_ERROR(LOG_MODULE_SWD,
-                  "Program image: FAIL (%d)", status);
+        LOG_ERROR(LOG_MODULE_SWD, "Program image: FAIL (%d)", status);
         return;
     }
 
+    Progress_Finish();
+
     LOG_INFO(LOG_MODULE_SWD, "Program image: PASS");
 
-    /* Step 5: Verification result */
+    /* Step 7: Verification result. */
     if (mismatches != 0U)
     {
         LOG_ERROR(LOG_MODULE_SWD,
@@ -119,22 +146,16 @@ void SWD_TestProgramImage(void)
         return;
     }
 
-    LOG_INFO(LOG_MODULE_SWD,
-             "Verification: PASS (0 mismatches)");
+    LOG_INFO(LOG_MODULE_SWD, "Verification: PASS (0 mismatches)");
 
-    /* Step 6: Release and reset target */
+    /* Step 8: Release and reset target. */
     status = SWD_Program_RunTarget();
-
     if (status != SWD_STATUS_OK)
     {
-        LOG_ERROR(LOG_MODULE_SWD,
-                  "Target release/reset: FAIL (%d)", status);
+        LOG_ERROR(LOG_MODULE_SWD, "Target release/reset: FAIL (%d)", status);
         return;
     }
 
-    LOG_INFO(LOG_MODULE_SWD,
-             "Target release/reset: PASS");
-
-    LOG_INFO(LOG_MODULE_SWD,
-             "PROGRAM IMAGE TEST: ALL PASSED");
+    LOG_INFO(LOG_MODULE_SWD, "Target release/reset: PASS");
+    LOG_INFO(LOG_MODULE_SWD, "PROGRAM IMAGE TEST: ALL PASSED");
 }
