@@ -24,6 +24,9 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
 
     if ((info == 0) || (flash_context == 0)) { return SWD_STATUS_INVALID_PARAM; }
 
+    /* Never retain a previous target's capacity after a failed re-probe. */
+    flash_context->flash_size_bytes = 0U;
+
     info->dp_idcode = 0U;
     info->cpuid = 0U;
     info->dbg_idcode = 0U;
