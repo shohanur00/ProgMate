@@ -3,7 +3,7 @@
 #include <string.h>
 
 #include "target_package_reader.h"
-#include "Libraries/crc/crc.h"
+#include "crc/crc.h"
 
 static Target_PackageReaderStatus_t Reader_Fail(
     Target_PackageReader_t *reader,
