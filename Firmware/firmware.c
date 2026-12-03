@@ -44,9 +44,9 @@ void Firmware_Setup(void)
     TimeCore_StartTimer(Target_Reset_timer);
 
     CortexM_RequestSystemReset();
-    SWD_TestProgramImage();  // STM32G030F6P6 package-based program + verify test.
-    // SWD_FlashTestImageF4();  // STM32F401RCT6 package-based program + verify test.
-
+    // SWD_TestProgramImage();  // STM32G030F6P6 package-based program + verify test.
+    SWD_FlashTestImageF4();  // STM32F401RCT6 package-based program + verify test.
+ 
 }
 
 /* --------------------------------------------------------------------------
@@ -66,7 +66,7 @@ void Firmware_Loop(void)
         // LOG_INFO(LOG_MODULE_SWD,"DPIDCODE: 0x%X", dpidcode); // Log the DPIDCODE value
         // SWD_TestReadDPIDCODE();
         // SWD_TestDPRegisters();
-        // SWD_TestDebugSystemPower();
+        // SWD_TestDebugSystemPower(); 
         // SWD_FlashTestAll();
         // SWD_TestFlashProgram();
         // SWD_FlashTestSafe();
