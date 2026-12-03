@@ -6,8 +6,6 @@
 #include "../swd.h"
 #include "../mem/swd_mem.h"
 #include "../../target/stm32/stm32g0/stm32g0_flash.h"
-#include "../../target/stm32/stm32g0/stm32g0_target.h"
-#include "../../target/stm32/stm32f4/stm32f4_target.h"
 #include "../program/swd_program.h"
 #include "../../target/cortex_m/cortex_m_core.h"
 #include "../../target/target_validation.h"
@@ -562,7 +560,7 @@ void SWD_FlashTestImage(void)
     Progress_Start(s_stages, 3U, ProgressSink_Serial, NULL);
 
     t0 = Ticks();
-    status = SWD_Program_PackageWithProgress(&STM32G0_FlashTarget, &g_target_package,
+    status = SWD_Program_PackageWithProgress(&g_target_package,
                                               &mismatches, OnProgramProgress, NULL,
                                               &validation);
 
@@ -615,8 +613,7 @@ void SWD_FlashTestImageF4(void)
     Progress_Start(s_stages, 3U, ProgressSink_Serial, NULL);
     t0 = Ticks();
 
-    status = SWD_Program_PackageWithProgress(&STM32F4_FlashTarget,
-                                              &g_target_package_f4,
+    status = SWD_Program_PackageWithProgress(&g_target_package_f4,
                                               &mismatches,
                                               OnProgramProgress, NULL,
                                               &validation);
