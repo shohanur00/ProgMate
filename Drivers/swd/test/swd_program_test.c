@@ -4,6 +4,7 @@
 #include "../program/swd_program.h"
 #include "../swd.h"
 #include "../mem/swd_mem.h"
+#include "storage/ram/storage_ram.h"
 #include "target_image.h"
 
 #include "logger/frontend/logger.h"
@@ -12,6 +13,17 @@
 
 
 static bool s_program_test_done = false;
+
+/*
+ * The built-in image resides in internal MCU Flash (const target_image.c).
+ * Keep the streaming workspace static: never reserve 1 KB on the call stack.
+ */
+static Storage_t s_image_storage;
+static Storage_RamContext_t s_image_storage_context;
+static Target_PackageReader_t s_image_reader;
+static uint32_t s_program_workspace[
+    SWD_PROGRAM_DEFAULT_WORKSPACE_BYTES / sizeof(uint32_t)
+];
 
 /* Keep phase indices aligned with SWD_Program_Phase_t. */
 static const Progress_Stage_t s_program_stages[] =
@@ -48,6 +60,7 @@ void SWD_TestProgramImage(void)
     SWD_Status_t status;
     uint32_t mismatches = 0U;
     Target_ValidationReport_t validation;
+    Storage_Status_t storage_status;
 
     if (s_program_test_done)
     {
@@ -73,7 +86,27 @@ void SWD_TestProgramImage(void)
              (unsigned long)g_target_package.metadata.image_size,
              (unsigned long)(g_target_package.metadata.image_size / 4U));
 
-    /* Step 2: Initialise the SWD physical layer. */
+    /*
+     * Step 2: Expose the const image as a read-only byte source.
+     * Storage_Ram_Init does not copy the image; reads are served directly
+     * from g_target_image in MCU Flash. The package metadata is retained.
+     */
+    storage_status = Storage_Ram_Init(&s_image_storage,
+                                      &s_image_storage_context,
+                                      g_target_image,
+                                      g_target_package.metadata.image_size);
+    if (storage_status != STORAGE_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "Image source init: FAIL (%d)", storage_status);
+        return;
+    }
+
+    (void)memset(&s_image_reader, 0, sizeof(s_image_reader));
+    s_image_reader.storage = &s_image_storage;
+    s_image_reader.metadata = g_target_package.metadata;
+    s_image_reader.image_storage_offset = 0U;
+
+    /* Step 3: Initialise the SWD physical layer. */
     status = SWD_Init();
     if (status != SWD_STATUS_OK)
     {
@@ -81,7 +114,7 @@ void SWD_TestProgramImage(void)
         return;
     }
 
-    /* Step 3: Enter SWD mode and read DPIDR as the first DP transaction. */
+    /* Step 4: Enter SWD mode and read DPIDR as the first DP transaction. */
     status = SWD_Connect();
     if (status != SWD_STATUS_OK)
     {
@@ -100,7 +133,7 @@ void SWD_TestProgramImage(void)
     LOG_INFO(LOG_MODULE_SWD, "Target connect: PASS, DPIDR = 0x%08lX",
              (unsigned long)dp_idcode);
 
-    /* Step 4: Request and confirm Debug/System power-up. */
+    /* Step 5: Request and confirm Debug/System power-up. */
     status = SWD_RequestDebugSystemPower();
     if (status != SWD_STATUS_OK)
     {
@@ -108,7 +141,7 @@ void SWD_TestProgramImage(void)
         return;
     }
 
-    /* Step 5: Configure MEM-AP before any target memory access. */
+    /* Step 6: Configure MEM-AP before any target memory access. */
     status = SWD_Mem_Init();
     if (status != SWD_STATUS_OK)
     {
@@ -118,7 +151,7 @@ void SWD_TestProgramImage(void)
 
     LOG_INFO(LOG_MODULE_SWD, "Target debug access: READY");
 
-    /* Step 6: Program and verify with shared progress reporting. */
+    /* Step 7: Stream, program and verify with shared progress reporting. */
     LOG_INFO(LOG_MODULE_SWD, "Programming started (DESTRUCTIVE)");
 
     Progress_Start(s_program_stages,
@@ -126,11 +159,14 @@ void SWD_TestProgramImage(void)
                    ProgressSink_Serial,
                    NULL);
 
-    status = SWD_Program_PackageWithProgress(&g_target_package,
-                                             &mismatches,
-                                             OnProgramProgress,
-                                             NULL,
-                                             &validation);
+    status = SWD_Program_PackageReaderWithProgress(&s_image_reader,
+                                                       s_program_workspace,
+                                                       sizeof(s_program_workspace),
+                                                       &mismatches,
+                                                       OnProgramProgress,
+                                                       NULL,
+                                                       &validation,
+                                                       NULL);
 
     LOG_INFO(LOG_MODULE_SWD, "Package validation: %s",
              Target_ValidationResultName(validation.result));
