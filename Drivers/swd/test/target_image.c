@@ -1029,6 +1029,7 @@ const uint32_t g_target_image[G_TARGET_IMAGE_WORDS] =
     0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL,
 };
 
+
 const Target_ImagePackage_t g_target_package =
 {
     .metadata =
