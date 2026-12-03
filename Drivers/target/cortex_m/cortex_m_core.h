@@ -36,4 +36,10 @@ SWD_Status_t CortexM_Run(void);
  */
 SWD_Status_t CortexM_RequestSystemReset(void);
 
+/**
+ * @brief Request a system reset while halted and wait for reset completion.
+ * @return SWD_STATUS_TIMEOUT if reset completion cannot be confirmed.
+ */
+SWD_Status_t CortexM_ResetAndRun(void);
+
 #endif /* CORTEX_M_CORE_H */
