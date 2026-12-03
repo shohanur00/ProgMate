@@ -18,13 +18,13 @@
  * Typical programming sequence:
  *   STM32G0_Flash_Unlock();
  *   STM32G0_Flash_MassErase();
- *   STM32G0_Flash_Program(...);      (one or more calls)
+ *   STM32G0_Flash_Program(&context, ...); (one or more calls)
  *   STM32G0_Flash_Lock();
- *   STM32G0_Flash_Verify(...);
+ *   STM32G0_Flash_Verify(&context, ...);
  *
  * Target limits:
- *   - The driver starts with STM32G0_FLASH_SIZE_BYTES until target identity
- *     is read, then uses the detected size up to STM32G0_FLASH_MAX_SIZE_BYTES.
+ *   - Runtime Flash capacity is stored in STM32G0_FlashContext_t, not in
+ *     module-global state. Each target instance must own its context.
  *   - STM32G0_Flash_SetSize() accepts only non-zero erase-unit multiples.
  *   - Any address range outside the active Flash size is rejected with
  *     SWD_STATUS_INVALID_PARAM before anything is written.
@@ -52,7 +52,8 @@ typedef struct
 
 
 /**
- * @brief Set the detected Flash capacity for the connected target.
+ * @brief Set the detected Flash capacity for this target instance.
+ * @param context Target-owned runtime context.
  * @param bytes Flash capacity in bytes; must be a non-zero erase-unit multiple
  *              not greater than STM32G0_FLASH_MAX_SIZE_BYTES.
  * @retval SWD_STATUS_OK            size accepted
