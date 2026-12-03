@@ -61,8 +61,6 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
     Target_RuntimeInfo_t actual = {0U};
     SWD_Status_t status;
     uint32_t expected_package_size;
-    uint32_t device_id;
-    uint32_t revision_id;
     uint32_t reserved_index;
 
     if (report != NULL)
@@ -230,11 +228,8 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
         return SWD_STATUS_INVALID_PARAM;
     }
 
-    device_id = actual.dbg_idcode & 0x0FFFUL;
-    revision_id = (actual.dbg_idcode >> 16U) & 0xFFFFUL;
-
     if ((meta->device_id_mask != 0U) &&
-        ((device_id & meta->device_id_mask) !=
+        ((actual.device_id & meta->device_id_mask) !=
          ((uint32_t)meta->device_id & meta->device_id_mask)))
     {
         if (report != NULL) report->result = TARGET_VALIDATION_DEVICE_ID_MISMATCH;
@@ -242,7 +237,7 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
     }
 
     if ((meta->revision_id_mask != 0U) &&
-        ((revision_id & meta->revision_id_mask) !=
+        ((actual.revision_id & meta->revision_id_mask) !=
          ((uint32_t)meta->revision_id & meta->revision_id_mask)))
     {
         if (report != NULL) report->result = TARGET_VALIDATION_REVISION_MISMATCH;
