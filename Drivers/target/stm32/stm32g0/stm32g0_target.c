@@ -22,6 +22,8 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     info->dp_idcode = 0U;
     info->cpuid = 0U;
     info->dbg_idcode = 0U;
+    info->device_id = 0U;
+    info->revision_id = 0U;
     info->flash_size_bytes = 0U;
     info->sram_start_address = 0U;
     info->sram_size_bytes = 0U;
@@ -39,7 +41,9 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     if (status != SWD_STATUS_OK) { return status; }
 
     info->flash_size_bytes = (flash_size_kb & 0xFFFFUL) * 1024UL;
-    if ((info->dbg_idcode & 0x0FFFUL) != STM32G0_DEVICE_ID_G030)
+    info->device_id = info->dbg_idcode & 0x0FFFUL;
+    info->revision_id = (info->dbg_idcode >> 16U) & 0xFFFFUL;
+    if (info->device_id != STM32G0_DEVICE_ID_G030)
     {
         info->flash_size_bytes = 0U;
         return SWD_STATUS_INVALID_PARAM;
