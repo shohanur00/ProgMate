@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "target_validation.h"
+#include "crc/crc.h"
 
 const char *Target_ValidationResultName(Target_ValidationResult_t result)
 {
@@ -27,18 +28,6 @@ const char *Target_ValidationResultName(Target_ValidationResult_t result)
         case TARGET_VALIDATION_IDENTITY_READ_ERROR: return "IDENTITY_READ_ERROR";
         default: return "UNKNOWN";
     }
-}
-
-static uint32_t Validation_CRC32(const uint8_t *data, uint32_t length)
-{
-    uint32_t crc = 0xFFFFFFFFUL;
-    for (uint32_t i = 0U; i < length; i++)
-    {
-        crc ^= data[i];
-        for (uint8_t bit = 0U; bit < 8U; bit++)
-            crc = (crc >> 1U) ^ ((crc & 1U) ? 0xEDB88320UL : 0UL);
-    }
-    return crc ^ 0xFFFFFFFFUL;
 }
 
 static SWD_Status_t Validation_Fail(Target_ValidationReport_t *report,
@@ -100,7 +89,7 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE_CRC);
     memcpy(&header_copy, meta, sizeof(header_copy));
     header_copy.header_crc32 = 0U;
-    if (Validation_CRC32((const uint8_t *)&header_copy,
+    if (CRC32_IEEE((const uint8_t *)&header_copy,
                          (uint32_t)sizeof(header_copy)) != meta->header_crc32)
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE_CRC);
 
@@ -110,7 +99,7 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
             return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
     }
 
-    if (Validation_CRC32((const uint8_t *)package->image,
+    if (CRC32_IEEE((const uint8_t *)package->image,
                          meta->image_size) != meta->image_crc32)
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE_CRC);
 
