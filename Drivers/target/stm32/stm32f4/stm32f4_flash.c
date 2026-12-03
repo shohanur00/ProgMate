@@ -5,6 +5,7 @@
 #include "stm32f4_flash.h"
 #include "stm32f4_target.h"
 #include "../../../swd/mem/swd_mem.h"
+#include "../../../timecore/timecore.h"
 
 #define F4_FLASH_REG_BASE       0x40023C00UL
 #define F4_FLASH_KEYR           (F4_FLASH_REG_BASE + 0x04UL)
@@ -30,7 +31,9 @@
 #define F4_SR_ERROR_MASK        (F4_SR_OPERR | F4_SR_WRPERR | F4_SR_PGAERR | \
                                  F4_SR_PGPERR | F4_SR_PGSERR)
 
-#define F4_POLL_LIMIT           10000U
+#define F4_ERASE_TIMEOUT_MS     6000U
+#define F4_PROGRAM_TIMEOUT_MS   1000U
+#define F4_WAIT_MAX_POLLS       10000000U
 #define F4_READ_CHUNK_WORDS     64U
 
 static uint32_t s_flash_size = STM32F4_FLASH_SIZE_BYTES;
@@ -48,19 +51,29 @@ static bool Flash_RangeValid(uint32_t address, uint32_t words)
     return words <= ((s_flash_size - offset) / sizeof(uint32_t));
 }
 
-static SWD_Status_t Flash_WaitIdle(uint32_t *sr)
+static SWD_Status_t Flash_WaitIdle(uint32_t *sr, uint32_t timeout_ms)
 {
     SWD_Status_t status;
+    uint32_t start_tick;
+    uint32_t polls = 0U;
 
     if (sr == NULL) return SWD_STATUS_INVALID_PARAM;
 
-    for (uint32_t i = 0U; i < F4_POLL_LIMIT; ++i)
+    start_tick = TimeCore_GetTick();
+
+    for (;;)
     {
         status = SWD_Mem_Read32(F4_FLASH_SR, sr);
         if (status != SWD_STATUS_OK) return status;
         if ((*sr & F4_SR_BSY) == 0U) return SWD_STATUS_OK;
+
+        if ((uint32_t)(TimeCore_GetTick() - start_tick) >= timeout_ms)
+            return SWD_STATUS_TIMEOUT;
+
+        /* Failsafe if the TimeCore interrupt/tick is unavailable. */
+        if (++polls >= F4_WAIT_MAX_POLLS)
+            return SWD_STATUS_TIMEOUT;
     }
-    return SWD_STATUS_TIMEOUT;
 }
 
 static SWD_Status_t Flash_Prepare(void)
@@ -139,9 +152,10 @@ SWD_Status_t STM32F4_Flash_MassErase(void)
 
     status = SWD_Mem_Write32(F4_FLASH_CR,
                              F4_CR_PSIZE_X32 | F4_CR_MER | F4_CR_STRT);
-    if (status == SWD_STATUS_OK) status = Flash_WaitIdle(&sr);
+    if (status == SWD_STATUS_OK) status = Flash_WaitIdle(&sr, F4_ERASE_TIMEOUT_MS);
 
-    (void)SWD_Mem_Write32(F4_FLASH_CR, 0U);
+    if (status != SWD_STATUS_OK) return status;
+    status = SWD_Mem_Write32(F4_FLASH_CR, 0U);
     if (status != SWD_STATUS_OK) return status;
     return Flash_CheckResult(sr);
 }
@@ -167,9 +181,10 @@ SWD_Status_t STM32F4_Flash_Program(uint32_t address,
         if (status != SWD_STATUS_OK) return status;
 
         status = SWD_Mem_Write32(address + (i * sizeof(uint32_t)), data[i]);
-        if (status == SWD_STATUS_OK) status = Flash_WaitIdle(&sr);
+        if (status == SWD_STATUS_OK) status = Flash_WaitIdle(&sr, F4_PROGRAM_TIMEOUT_MS);
 
-        (void)SWD_Mem_Write32(F4_FLASH_CR, 0U);
+        if (status != SWD_STATUS_OK) return status;
+        status = SWD_Mem_Write32(F4_FLASH_CR, 0U);
         if (status != SWD_STATUS_OK) return status;
 
         status = Flash_CheckResult(sr);
