@@ -137,16 +137,32 @@ void SWD_TestProgramImage(void)
 
     LOG_INFO(LOG_MODULE_SWD, "Program image: PASS");
 
-    /* Step 7: Verification result. */
-    if (mismatches != 0U)
+    /* Step 7: Report verification only when the package requested it. */
+    if ((g_target_package.metadata.package_flags & TARGET_PACKAGE_FLAG_VERIFY) != 0U)
     {
-        LOG_ERROR(LOG_MODULE_SWD,
-                  "Verification: FAIL, mismatches = %d",
-                  (unsigned long)mismatches);
-        return;
-    }
+        if (mismatches != 0U)
+        {
+            LOG_ERROR(LOG_MODULE_SWD,
+                      "Verification: FAIL, mismatches = %d",
+                      (unsigned long)mismatches);
+            return;
+        }
 
-    LOG_INFO(LOG_MODULE_SWD, "Verification: PASS (0 mismatches)");
+        LOG_INFO(LOG_MODULE_SWD, "Verification: PASS (0 mismatches)");
+    }
+    else
+    {
+        /* 0xFFFFFFFF is the Program Engine's documented "not verified" value. */
+        if (mismatches != 0xFFFFFFFFUL)
+        {
+            LOG_ERROR(LOG_MODULE_SWD,
+                      "Verification state invalid: mismatches = 0x%08lX",
+                      (unsigned long)mismatches);
+            return;
+        }
+
+        LOG_INFO(LOG_MODULE_SWD, "Verification: SKIPPED (package flag disabled)");
+    }
 
     /* Step 8: Release and reset target. */
     status = SWD_Program_RunTarget();
