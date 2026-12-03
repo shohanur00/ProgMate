@@ -355,7 +355,12 @@ static SWD_Status_t Flash_ProgramDW(uint32_t address,
         status = Flash_WaitIdle(&sr, G0F_PROGRAM_TIMEOUT_MS);
     }
 
-    if (status != SWD_STATUS_OK) { return status; }
+    if (status != SWD_STATUS_OK)
+    {
+        /* Clear PG only if the controller has become idle. */
+        Flash_ClearOperationIfIdle();
+        return status;
+    }
 
     if ((sr & G0F_SR_ERR_MASK) != 0U)
     {
