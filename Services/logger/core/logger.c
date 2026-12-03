@@ -201,38 +201,42 @@ static void LOG_AppendInteger(
 }
 
 
-static void LOG_AppendHex(
+/*
+ * Append an unsigned number with optional field width and zero padding.
+ * unsigned long supports the %lu and %lX formats used for 32-bit MCU
+ * register values while remaining portable to wider host platforms.
+ */
+static void LOG_AppendNumber(
     char *buffer,
     size_t *position,
     size_t size,
-    unsigned int value
+    unsigned long value,
+    unsigned int base,
+    int width,
+    int zero_pad
 )
 {
-    static const char hex[] = "0123456789ABCDEF";
-
-    char temp[sizeof(unsigned int) * 2U];
+    static const char digits[] = "0123456789ABCDEF";
+    char temp[sizeof(unsigned long) * 3U + 1U];
     int index = 0;
 
-    if (value == 0U)
+    do
+    {
+        temp[index++] = digits[value % base];
+        value /= base;
+    }
+    while ((value != 0UL) &&
+           ((size_t)index < sizeof(temp)));
+
+    while ((index < width) && (zero_pad != 0))
     {
         LOG_AppendChar(buffer, position, size, '0');
-        return;
-    }
-
-    while (value > 0U)
-    {
-        temp[index++] = hex[value & 0x0FU];
-        value >>= 4U;
+        width--;
     }
 
     while (index > 0)
     {
-        LOG_AppendChar(
-            buffer,
-            position,
-            size,
-            temp[--index]
-        );
+        LOG_AppendChar(buffer, position, size, temp[--index]);
     }
 }
 
@@ -419,6 +423,36 @@ void LOG_Write(LOG_Module_t module, LOG_Level_t level, const char *format, ...){
             break;
         }
 
+        /*
+         * Parse the small subset of printf flags used by embedded logs:
+         * optional zero-padding, field width, and an optional 'l' length
+         * modifier for unsigned long arguments.
+         */
+        int zero_pad = 0;
+        int width = 0;
+        int is_long = 0;
+
+        if (*format == '0')
+        {
+            zero_pad = 1;
+            format++;
+        }
+
+        while ((*format >= '0') && (*format <= '9'))
+        {
+            if (width < 32)
+            {
+                width = (width * 10) + (*format - '0');
+            }
+            format++;
+        }
+
+        if (*format == 'l')
+        {
+            is_long = 1;
+            format++;
+        }
+
         switch (*format)
         {
             case 'd':
@@ -437,14 +471,18 @@ void LOG_Write(LOG_Module_t module, LOG_Level_t level, const char *format, ...){
 
             case 'u':
             {
-                unsigned int value =
-                    va_arg(args, unsigned int);
+                unsigned long value = (is_long != 0)
+                    ? va_arg(args, unsigned long)
+                    : (unsigned long)va_arg(args, unsigned int);
 
-                LOG_AppendUnsigned(
+                LOG_AppendNumber(
                     buffer,
                     &position,
                     sizeof(buffer),
-                    value
+                    value,
+                    10U,
+                    width,
+                    zero_pad
                 );
 
                 break;
@@ -453,14 +491,18 @@ void LOG_Write(LOG_Module_t module, LOG_Level_t level, const char *format, ...){
             case 'x':
             case 'X':
             {
-                unsigned int value =
-                    va_arg(args, unsigned int);
+                unsigned long value = (is_long != 0)
+                    ? va_arg(args, unsigned long)
+                    : (unsigned long)va_arg(args, unsigned int);
 
-                LOG_AppendHex(
+                LOG_AppendNumber(
                     buffer,
                     &position,
                     sizeof(buffer),
-                    value
+                    value,
+                    16U,
+                    width,
+                    zero_pad
                 );
 
                 break;
