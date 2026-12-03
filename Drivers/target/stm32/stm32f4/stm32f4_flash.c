@@ -39,19 +39,20 @@
 #define F4_WAIT_MAX_POLLS       10000000U
 #define F4_READ_CHUNK_WORDS     64U
 
-static uint32_t s_flash_size = STM32F4_FLASH_SIZE_BYTES;
-
-static bool Flash_RangeValid(uint32_t address, uint32_t words)
+static bool Flash_RangeValid(const STM32F4_FlashGeometry_t *geometry,
+                             uint32_t address,
+                             uint32_t words)
 {
     uint32_t offset;
 
-    if (((address & 3UL) != 0U) || (address < STM32F4_FLASH_START))
+    if ((geometry == NULL) || (geometry->flash_size == 0U) ||
+        ((address & 3UL) != 0U) || (address < geometry->flash_start))
         return false;
 
-    offset = address - STM32F4_FLASH_START;
-    if (offset > s_flash_size) return false;
+    offset = address - geometry->flash_start;
+    if (offset > geometry->flash_size) return false;
 
-    return words <= ((s_flash_size - offset) / sizeof(uint32_t));
+    return words <= ((geometry->flash_size - offset) / sizeof(uint32_t));
 }
 
 static SWD_Status_t Flash_WaitIdle(uint32_t *sr, uint32_t timeout_ms)
@@ -164,63 +165,57 @@ SWD_Status_t STM32F4_Flash_MassErase(void)
 }
 
 /*
- * STM32F401xC sector map:
- * Sectors 0..3: 16 KB each; sector 4: 64 KB; sector 5: 128 KB.
- * Erase every sector intersecting the requested byte range.
+ * Generic range erase. The target supplies sector boundaries and hardware IDs.
  */
-SWD_Status_t STM32F4_Flash_EraseRange(uint32_t address, uint32_t size)
+SWD_Status_t STM32F4_Flash_EraseRange(const STM32F4_FlashGeometry_t *geometry,
+                                      uint32_t address,
+                                      uint32_t size)
 {
-    static const uint32_t sector_sizes[6] =
-    {
-        16UL * 1024UL, 16UL * 1024UL, 16UL * 1024UL, 16UL * 1024UL,
-        64UL * 1024UL, 128UL * 1024UL
-    };
     SWD_Status_t status;
-    uint32_t offset;
     uint32_t end;
-    uint32_t sector_start = 0U;
+    uint32_t flash_end;
     uint32_t sr = 0U;
 
-    if ((size == 0U) || (address < STM32F4_FLASH_START))
+    if ((geometry == NULL) || (geometry->sectors == NULL) ||
+        (geometry->sector_count == 0U) || (size == 0U) ||
+        (address < geometry->flash_start))
         return SWD_STATUS_INVALID_PARAM;
 
-    offset = address - STM32F4_FLASH_START;
-    if ((offset >= s_flash_size) || (size > (s_flash_size - offset)))
+    flash_end = geometry->flash_start + geometry->flash_size;
+    if ((flash_end < geometry->flash_start) ||
+        (address >= flash_end) || (size > (flash_end - address)))
         return SWD_STATUS_INVALID_PARAM;
-    end = offset + size;
+    end = address + size;
 
     status = Flash_Prepare();
     if (status != SWD_STATUS_OK) return status;
 
-    for (uint32_t sector = 0U; sector < 6U; ++sector)
+    for (uint32_t i = 0U; i < geometry->sector_count; ++i)
     {
-        const uint32_t sector_end = sector_start + sector_sizes[sector];
+        const STM32F4_FlashSector_t *sector = &geometry->sectors[i];
+        uint32_t sector_end;
 
-        if ((offset < sector_end) && (end > sector_start))
+        if ((sector->size_bytes == 0U) ||
+            (sector->start_address > (UINT32_MAX - sector->size_bytes)))
+            return SWD_STATUS_INVALID_PARAM;
+        sector_end = sector->start_address + sector->size_bytes;
+
+        if ((address < sector_end) && (end > sector->start_address))
         {
             const uint32_t cr = F4_CR_PSIZE_X32 | F4_CR_SER |
-                                (sector << F4_CR_SNB_SHIFT);
-
+                                (sector->hardware_id << F4_CR_SNB_SHIFT);
             status = SWD_Mem_Write32(F4_FLASH_CR, cr);
             if (status != SWD_STATUS_OK) return status;
-
             status = SWD_Mem_Write32(F4_FLASH_CR, cr | F4_CR_STRT);
             if (status != SWD_STATUS_OK) return status;
-
             status = Flash_WaitIdle(&sr, F4_ERASE_TIMEOUT_MS);
             if (status != SWD_STATUS_OK) return status;
-
             status = SWD_Mem_Write32(F4_FLASH_CR, 0U);
             if (status != SWD_STATUS_OK) return status;
-
             status = Flash_CheckResult(sr);
             if (status != SWD_STATUS_OK) return status;
         }
-
-        sector_start = sector_end;
-        if (sector_start >= s_flash_size) break;
     }
-
     return SWD_Mem_Write32(F4_FLASH_CR, 0U);
 }
 
@@ -231,7 +226,7 @@ SWD_Status_t STM32F4_Flash_Program(uint32_t address,
     SWD_Status_t status;
     uint32_t sr = 0U;
 
-    if ((data == NULL) || !Flash_RangeValid(address, words))
+    if ((data == NULL) || !Flash_RangeValid(geometry, address, words))
         return SWD_STATUS_INVALID_PARAM;
 
     for (uint32_t i = 0U; i < words; ++i)

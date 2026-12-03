@@ -5,14 +5,29 @@
 #include "../../../swd/swd_types.h"
 
 /*
- * STM32F401xC Flash controller over SWD MEM-AP.
- * Programming uses 32-bit parallelism and therefore assumes target VDD
- * is within 2.7 V to 3.6 V. Erase supports mass erase and address-range sector erase.
+ * Device-specific Flash geometry is supplied by the selected target.
+ * The erase engine consumes this descriptor without assuming sector sizes/count.
  */
+typedef struct
+{
+    uint32_t start_address;
+    uint32_t size_bytes;
+    uint32_t hardware_id;
+} STM32F4_FlashSector_t;
+
+typedef struct
+{
+    uint32_t flash_start;
+    uint32_t flash_size;
+    const STM32F4_FlashSector_t *sectors;
+    uint32_t sector_count;
+} STM32F4_FlashGeometry_t;
+
+/* Programming uses 32-bit parallelism and assumes target VDD is 2.7 V to 3.6 V. */
 SWD_Status_t STM32F4_Flash_Unlock(void);
 SWD_Status_t STM32F4_Flash_Lock(void);
 SWD_Status_t STM32F4_Flash_MassErase(void);
-SWD_Status_t STM32F4_Flash_EraseRange(uint32_t address, uint32_t size);
+SWD_Status_t STM32F4_Flash_EraseRange(const STM32F4_FlashGeometry_t *geometry,\n                                      uint32_t address, uint32_t size);
 SWD_Status_t STM32F4_Flash_Program(uint32_t address,
                                    const uint32_t *data,
                                    uint32_t words);

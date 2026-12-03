@@ -8,14 +8,31 @@
 #define STM32F4_FLASH_SIZE_WORD_ADDRESS 0x1FFF7A20UL
 #define CORTEX_M_CPUID_ADDRESS 0xE000ED00UL
 
+/* F401-specific layout; the erase algorithm itself is geometry-independent. */
+static const STM32F4_FlashSector_t s_f401_sectors[] =
+{
+    {0x08000000UL, 16UL * 1024UL, 0U},
+    {0x08004000UL, 16UL * 1024UL, 1U},
+    {0x08008000UL, 16UL * 1024UL, 2U},
+    {0x0800C000UL, 16UL * 1024UL, 3U},
+    {0x08010000UL, 64UL * 1024UL, 4U},
+    {0x08020000UL, 128UL * 1024UL, 5U}
+};
+static const STM32F4_FlashGeometry_t s_f401_geometry =
+{
+    .flash_start = STM32F4_FLASH_START,
+    .flash_size = STM32F4_FLASH_SIZE_BYTES,
+    .sectors = s_f401_sectors,
+    .sector_count = sizeof(s_f401_sectors) / sizeof(s_f401_sectors[0])
+};
+
 static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *info)
 {
     SWD_Status_t status;
     uint32_t flash_size_word = 0U;
     uint32_t flash_size_kb;
-
-    (void)context;
-    if (info == NULL) return SWD_STATUS_INVALID_PARAM;
+    const STM32F4_FlashGeometry_t *geometry =\n        (const STM32F4_FlashGeometry_t *)context;
+    if ((info == NULL) || (geometry == NULL)) return SWD_STATUS_INVALID_PARAM;
 
     info->dp_idcode = 0U;
     info->cpuid = 0U;
@@ -42,8 +59,7 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     info->flash_size_bytes = flash_size_kb * 1024UL;
 
     if ((info->flash_size_bytes == 0U) ||
-        (info->flash_size_bytes > STM32F4_FLASH_MAX_SIZE_BYTES) ||
-        ((info->flash_size_bytes % STM32F4_FLASH_MIN_SECTOR_BYTES) != 0U))
+        (info->flash_size_bytes > geometry->flash_size))
         return SWD_STATUS_INVALID_PARAM;
 
     return SWD_STATUS_OK;
@@ -62,25 +78,19 @@ static SWD_Status_t Target_Lock(void *context)
 static SWD_Status_t Target_Erase(void *context, Target_FlashEraseMode_t mode,
                                  uint32_t address, uint32_t size)
 {
-    (void)context;
-    if (mode == TARGET_FLASH_ERASE_MASS)
-        return STM32F4_Flash_MassErase();
-    if (mode == TARGET_FLASH_ERASE_RANGE)
-        return STM32F4_Flash_EraseRange(address, size);
+    const STM32F4_FlashGeometry_t *geometry =\n        (const STM32F4_FlashGeometry_t *)context;\n    if (mode == TARGET_FLASH_ERASE_MASS)\n        return STM32F4_Flash_MassErase();\n    if (mode == TARGET_FLASH_ERASE_RANGE)\n        return STM32F4_Flash_EraseRange(geometry, address, size);
     return SWD_STATUS_INVALID_PARAM;
 }
 static SWD_Status_t Target_Program(void *context, uint32_t address,
                                    const uint32_t *data, uint32_t words)
 {
-    (void)context;
-    return STM32F4_Flash_Program(address, data, words);
+    return STM32F4_Flash_Program(\n        (const STM32F4_FlashGeometry_t *)context, address, data, words);
 }
 static SWD_Status_t Target_Verify(void *context, uint32_t address,
                                   const uint32_t *data, uint32_t words,
                                   uint32_t *mismatches)
 {
-    (void)context;
-    return STM32F4_Flash_Verify(address, data, words, mismatches);
+    return STM32F4_Flash_Verify(\n        (const STM32F4_FlashGeometry_t *)context,\n        address, data, words, mismatches);
 }
 
 static const Target_FlashOps_t s_stm32f4_flash_ops =
@@ -108,5 +118,5 @@ const Target_Flash_t STM32F4_FlashTarget =
                     TARGET_CAP_READ_MEMORY | TARGET_CAP_WRITE_MEMORY |
                     TARGET_CAP_VERIFY,
     .ops = &s_stm32f4_flash_ops,
-    .context = 0
+    .context = (void *)&s_f401_geometry
 };
