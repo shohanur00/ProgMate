@@ -11,13 +11,18 @@
 #define CORTEX_M_CPUID_ADDRESS        0xE000ED00UL
 #define STM32G0_DEVICE_ID_G030        0x0466UL
 
+static STM32G0_FlashContext_t s_stm32g0_flash_context =
+{
+    .flash_size_bytes = STM32G0_FLASH_SIZE_BYTES
+};
+
 static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *info)
 {
     SWD_Status_t status;
     uint32_t flash_size_kb = 0U;
-    (void)context;
+    STM32G0_FlashContext_t *flash_context = (STM32G0_FlashContext_t *)context;
 
-    if (info == 0) { return SWD_STATUS_INVALID_PARAM; }
+    if ((info == 0) || (flash_context == 0)) { return SWD_STATUS_INVALID_PARAM; }
 
     info->dp_idcode = 0U;
     info->cpuid = 0U;
@@ -50,7 +55,7 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     }
     info->sram_start_address = STM32G0_SRAM_START;
     info->sram_size_bytes = STM32G0_SRAM_SIZE_BYTES;
-    status = STM32G0_Flash_SetSize(info->flash_size_bytes);
+    status = STM32G0_Flash_SetSize(flash_context, info->flash_size_bytes);
     if (status != SWD_STATUS_OK)
     {
         info->flash_size_bytes = 0U;
@@ -80,7 +85,7 @@ static SWD_Status_t Target_Erase(void *context, Target_FlashEraseMode_t mode,
             return STM32G0_Flash_MassErase();
 
         case TARGET_FLASH_ERASE_RANGE:
-            return STM32G0_Flash_EraseRange(address, size);
+            return STM32G0_Flash_EraseRange((const STM32G0_FlashContext_t *)context, address, size);
 
         default:
             return SWD_STATUS_INVALID_PARAM;
@@ -89,15 +94,15 @@ static SWD_Status_t Target_Erase(void *context, Target_FlashEraseMode_t mode,
 static SWD_Status_t Target_Program(void *context, uint32_t address,
                                    const uint32_t *data, uint32_t words)
 {
-    (void)context;
-    return STM32G0_Flash_Program(address, data, words);
+    return STM32G0_Flash_Program((const STM32G0_FlashContext_t *)context,
+                                 address, data, words);
 }
 static SWD_Status_t Target_Verify(void *context, uint32_t address,
                                   const uint32_t *data, uint32_t words,
                                   uint32_t *mismatches)
 {
-    (void)context;
-    return STM32G0_Flash_Verify(address, data, words, mismatches);
+    return STM32G0_Flash_Verify((const STM32G0_FlashContext_t *)context,
+                                address, data, words, mismatches);
 }
 
 static const Target_FlashOps_t s_stm32g0_flash_ops =
@@ -125,5 +130,5 @@ const Target_Flash_t STM32G0_FlashTarget =
                     TARGET_CAP_PAGE_ERASE | TARGET_CAP_READ_MEMORY | TARGET_CAP_WRITE_MEMORY |
                     TARGET_CAP_VERIFY,
     .ops = &s_stm32g0_flash_ops,
-    .context = 0
+    .context = &s_stm32g0_flash_context
 };
