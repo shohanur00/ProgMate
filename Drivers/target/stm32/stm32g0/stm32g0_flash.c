@@ -343,15 +343,20 @@ static SWD_Status_t Flash_ProgramDW(uint32_t address,
         status = Flash_WaitIdle(&sr, G0F_PROGRAM_TIMEOUT_MS);
     }
 
-    if ((status == SWD_STATUS_OK) && ((sr & G0F_SR_ERR_MASK) != 0U))
+    if (status != SWD_STATUS_OK) { return status; }
+
+    if ((sr & G0F_SR_ERR_MASK) != 0U)
     {
         (void)SWD_Mem_Write32(G0F_REG_SR, sr & G0F_SR_ERR_MASK);
         status = SWD_STATUS_FAULT;
     }
 
-    if (status != SWD_STATUS_OK) { return status; }
+    /* BSY is confirmed clear, so PG can now be safely cleared. */
+    {
+        SWD_Status_t cleanup_status = SWD_Mem_Write32(G0F_REG_CR, 0U);
+        if (cleanup_status != SWD_STATUS_OK) { return cleanup_status; }
+    }
 
-    status = SWD_Mem_Write32(G0F_REG_CR, 0U);              /* clear PG */
     return status;
 }
 
