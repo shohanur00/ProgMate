@@ -16,9 +16,8 @@ static bool s_program_test_done = false;
 /* Keep phase indices aligned with SWD_Program_Phase_t. */
 static const Progress_Stage_t s_program_stages[] =
 {
-    { "CRC",     10U },
-    { "ERASE",    1U },
-    { "PROGRAM", 75U },
+    { "ERASE",   1U  },
+    { "PROGRAM", 85U },
     { "VERIFY",  14U }
 };
 

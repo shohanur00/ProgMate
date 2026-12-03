@@ -4,8 +4,8 @@
 #include <string.h>
 
 #include "swd_program.h"
-#include "target_registry.h"
-#include "cortex_m/cortex_m_core.h"
+#include "../../target/target_registry.h"
+#include "../../target/cortex_m/cortex_m_core.h"
 #include "storage/ram/storage_ram.h"
 #include "crc/crc.h"
 
