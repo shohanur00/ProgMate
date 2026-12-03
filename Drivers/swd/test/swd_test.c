@@ -903,10 +903,10 @@ void SWD_TestFlashProgram(void)
      * ------------------------------------------------------------------ */
 
     LOG_INFO(LOG_MODULE_SWD,
-             "SWD: Programming started (%lu bytes)",
+             "SWD: Programming started (%d bytes)",
              (unsigned long)total_bytes);
 
-    for (uint32_t i = 0U; i < 4U; i++)
+    for (uint32_t i = 0U; i < 4U; i++) 
     {
         uint32_t address = G0_PROGRAM_TEST_ADDR + (i * 8UL);
 

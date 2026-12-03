@@ -565,13 +565,13 @@ void SWD_FlashTestImage(void)
                                               &mismatches, OnProgramProgress, NULL,
                                               &validation);
 
-    LOG_INFO(LOG_MODULE_SWD, "PACKAGE VALIDATION: %s, SWD=%s, DPIDR=0x%08X, CPUID=0x%08X, DBGMCU_IDCODE=0x%08X, Flash=%u bytes",
+    LOG_INFO(LOG_MODULE_SWD, "PACKAGE VALIDATION: %s, SWD=%s, DPIDR=0x%X, CPUID=0x%X, DBGMCU_IDCODE=0x%X, Flash=%d bytes",
              Target_ValidationResultName(validation.result), StatusName(validation.swd_status),
              (unsigned int)validation.actual.dp_idcode,
              (unsigned int)validation.actual.cpuid,
              (unsigned int)validation.actual.dbg_idcode,
-             (unsigned int)validation.actual.flash_size_bytes);
-    t1 = Ticks();
+             (unsigned int)validation.actual.flash_size_bytes); 
+    t1 = Ticks(); 
 
     if (status == SWD_STATUS_OK) { Progress_Finish(); }
 

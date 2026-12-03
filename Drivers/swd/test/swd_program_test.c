@@ -19,7 +19,7 @@ void SWD_TestProgramImage(void)
     uint32_t mismatches = 0U;
     Target_ValidationReport_t validation;
 
-    if (s_program_test_done)
+    if (s_program_test_done) 
     {
         return;
     }
@@ -39,7 +39,7 @@ void SWD_TestProgramImage(void)
     }
 
     LOG_INFO(LOG_MODULE_SWD,
-             "Image size: %lu bytes (%lu words)",
+             "Image size: %d bytes (%d words)",
              (unsigned long)g_target_package.metadata.image_size,
              (unsigned long)(g_target_package.metadata.image_size / 4U));
 
@@ -84,7 +84,7 @@ void SWD_TestProgramImage(void)
     if (mismatches != 0U)
     {
         LOG_ERROR(LOG_MODULE_SWD,
-                  "Verification: FAIL, mismatches = %lu",
+                  "Verification: FAIL, mismatches = %d",
                   (unsigned long)mismatches);
         return;
     }

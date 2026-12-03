@@ -6,6 +6,8 @@
 #include <stdbool.h>
 #include "cortex_m_core.h"
 #include "../../swd/mem/swd_mem.h"
+#include <stddef.h>
+
 
 #define CORTEX_M_DHCSR_ADDR              0xE000EDF0UL
 #define CORTEX_M_DHCSR_DBGKEY             0xA05F0000UL

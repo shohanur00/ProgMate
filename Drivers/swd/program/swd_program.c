@@ -17,7 +17,7 @@
 
 
 /* Words handled per step in program and verify phases (1024 words = 4 KB). */
-#define PROG_CHUNK_WORDS          1024U
+#define PROG_CHUNK_WORDS          128U
 
 static SWD_Status_t ProgramImageWithErase(
     const Target_Flash_t *target, const uint32_t *image, uint32_t words,
