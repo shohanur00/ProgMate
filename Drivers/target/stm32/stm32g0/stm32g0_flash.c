@@ -113,7 +113,7 @@ static void Flash_ClearOperationIfIdle(void)
 }
 
 
-/* Wait until BSY1 clears. The last FLASH_SR value is returned in *sr. */
+/* Wait until BSY1 and CFGBSY clear. The last FLASH_SR value is returned in *sr. */
 static SWD_Status_t Flash_WaitIdle(uint32_t *sr, uint32_t timeout_ms)
 {
     SWD_Status_t status;
@@ -129,7 +129,7 @@ static SWD_Status_t Flash_WaitIdle(uint32_t *sr, uint32_t timeout_ms)
         status = SWD_Mem_Read32(G0F_REG_SR, sr);
         if (status != SWD_STATUS_OK) { return status; }
 
-        if ((*sr & G0F_SR_BSY1) == 0U) { return SWD_STATUS_OK; }
+        if ((*sr & (G0F_SR_BSY1 | G0F_SR_CFGBSY)) == 0U) { return SWD_STATUS_OK; }
 
         if ((uint32_t)(TimeCore_GetTick() - start_tick) >= timeout_ms)
             { return SWD_STATUS_TIMEOUT; }
