@@ -155,7 +155,8 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     status = SWD_Mem_Read32(STM32F4_DBGMCU_IDCODE_ADDRESS, &info->dbg_idcode);
     if (status != SWD_STATUS_OK) return status;
 
-    device_id = info->dbg_idcode & STM32F4_DEVICE_ID_MASK;    if (device_id == STM32F4_DEVICE_ID_F401_BC)
+    device_id = info->dbg_idcode & STM32F4_DEVICE_ID_MASK;
+    if (device_id == STM32F4_DEVICE_ID_F401_BC)
         info->sram_size_bytes = 64UL * 1024UL;
     else if (device_id == STM32F4_DEVICE_ID_F401_DE)
         info->sram_size_bytes = 96UL * 1024UL;
