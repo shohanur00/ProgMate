@@ -76,7 +76,10 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
     CRC32_IEEE_Context_t crc;
     uint32_t chunk_limit, chunk_bytes, offset, image_size, total_words;
     uint32_t program_unit, total_mismatches = 0U;
+    uint32_t first_mismatch_offset = UINT32_MAX;
     bool verify;
+
+    if (mismatches != NULL) *mismatches = 0xFFFFFFFFUL;
 
     if ((reader == NULL) || (reader->storage == NULL) ||
         (mismatches == NULL) || (workspace == NULL) ||
@@ -86,8 +89,6 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
                   STORAGE_STATUS_INVALID_ARGUMENT, SWD_STATUS_INVALID_PARAM);
         return SWD_STATUS_INVALID_PARAM;
     }
-
-    *mismatches = 0xFFFFFFFFUL;
     meta = &reader->metadata;
     image_size = meta->image_size;
     total_words = image_size / sizeof(uint32_t);
@@ -96,6 +97,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
                                   meta->algorithm_id);
     if (target == NULL)
     {
+        (void)memset(validation, 0, sizeof(*validation));
         validation->result = TARGET_VALIDATION_REGISTRY_MISMATCH;
         validation->swd_status = SWD_STATUS_INVALID_PARAM;
         SetReport(program_report, SWD_PROGRAM_PHASE_CRC_SCAN, 0U,
@@ -300,6 +302,8 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
         if (chunk_mismatches != 0U)
         {
             uint32_t word;
+            if (first_mismatch_offset == UINT32_MAX)
+                first_mismatch_offset = offset;
             for (word = 0U; word < (chunk_bytes / sizeof(uint32_t)); word++)
             {
                 uint32_t one_mismatch = 0U;
@@ -315,9 +319,10 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
                 }
                 if (one_mismatch != 0U)
                 {
+                    first_mismatch_offset = offset + word * sizeof(uint32_t);
                     SetReport(program_report, SWD_PROGRAM_PHASE_VERIFY,
-                              offset + word * sizeof(uint32_t),
-                              STORAGE_STATUS_OK, SWD_STATUS_VERIFY_FAIL);
+                              first_mismatch_offset, STORAGE_STATUS_OK,
+                              SWD_STATUS_VERIFY_FAIL);
                     break;
                 }
             }
@@ -330,7 +335,9 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
 
     *mismatches = total_mismatches;
     status = (total_mismatches == 0U) ? SWD_STATUS_OK : SWD_STATUS_VERIFY_FAIL;
-    SetReport(program_report, SWD_PROGRAM_PHASE_VERIFY, image_size,
+    SetReport(program_report, SWD_PROGRAM_PHASE_VERIFY,
+              (first_mismatch_offset != UINT32_MAX) ?
+                  first_mismatch_offset : image_size,
               STORAGE_STATUS_OK, status);
     return status;
 }
