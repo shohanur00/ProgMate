@@ -17,6 +17,7 @@ void SWD_TestProgramImage(void)
 {
     SWD_Status_t status;
     uint32_t mismatches = 0U;
+    Target_ValidationReport_t validation;
 
     if (s_program_test_done)
     {
@@ -65,7 +66,10 @@ void SWD_TestProgramImage(void)
              "Programming started (DESTRUCTIVE)");
 
     status = SWD_Program_Package(&STM32G0_FlashTarget,
-                                  &g_target_package, &mismatches);
+                                  &g_target_package, &mismatches, &validation);
+
+    LOG_INFO(LOG_MODULE_SWD, "Package validation: %s",
+             Target_ValidationResultName(validation.result));
 
     if (status != SWD_STATUS_OK)
     {

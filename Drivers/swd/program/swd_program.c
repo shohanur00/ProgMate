@@ -154,7 +154,7 @@ static SWD_Status_t ProgramImageWithErase(
     Report(callback, context, SWD_PROGRAM_PHASE_PROGRAM, 0U, words);
 
     status = SWD_STATUS_OK;
-    for (done = 0U; done < words; )
+    for (done = 0U; done < words; done += chunk)
     {
         chunk = words - done;
         if (chunk > chunk_limit) { chunk = chunk_limit; }
@@ -165,8 +165,7 @@ static SWD_Status_t ProgramImageWithErase(
                               &image[done], chunk);
         if (status != SWD_STATUS_OK) { break; }
 
-        done += chunk;
-        Report(callback, context, SWD_PROGRAM_PHASE_PROGRAM, done, words);
+        Report(callback, context, SWD_PROGRAM_PHASE_PROGRAM, done + chunk, words);
     }
 
     /* Always attempt to lock, including after a programming error. */
@@ -180,7 +179,7 @@ static SWD_Status_t ProgramImageWithErase(
 
     Report(callback, context, SWD_PROGRAM_PHASE_VERIFY, 0U, words);
 
-    for (done = 0U; done < words; )
+    for (done = 0U; done < words; done += chunk)
     {
         chunk = words - done;
         if (chunk > chunk_limit) { chunk = chunk_limit; }
@@ -191,8 +190,7 @@ static SWD_Status_t ProgramImageWithErase(
         if (status != SWD_STATUS_OK) { return status; }
 
         total_mismatches += chunk_mismatches;
-        done += chunk;
-        Report(callback, context, SWD_PROGRAM_PHASE_VERIFY, done, words);
+        Report(callback, context, SWD_PROGRAM_PHASE_VERIFY, done + chunk, words);
     }
 
     *mismatches = total_mismatches;
