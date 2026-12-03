@@ -48,6 +48,10 @@ SWD_Status_t SWD_Program_PackageWithProgress(
     status = Target_ValidatePackage(target, package, validation);
     if (status != SWD_STATUS_OK) return status;
 
+    /* Confirm the core is halted before entering the unlock/erase path. */
+    status = CortexM_Halt();
+    if (status != SWD_STATUS_OK) return status;
+
     {
         const uint16_t flags = package->metadata.package_flags;
         const Target_FlashEraseMode_t erase_mode =

@@ -11,7 +11,7 @@
  * Preconditions:
  *   1. SWD connection and debug/system power-up are complete.
  *   2. SWD_Mem_Init() has been called.
- *   3. The target core is halted.
+ *   3. The Program Engine halts the target core before programming.
  */
 
 #include <stdint.h>
@@ -33,8 +33,7 @@ typedef enum
 
 typedef void (*SWD_Program_ProgressCb_t)(SWD_Program_Phase_t phase,
                                          uint32_t done, uint32_t total,
-                                         void *context,
-    Target_ValidationReport_t *validation_report);
+                                         void *context);
 
 /**
  * @brief Program an image at the start of the selected target's Flash.
@@ -61,7 +60,8 @@ SWD_Status_t SWD_Program_PackageWithProgress(
     const Target_ImagePackage_t *package,
     uint32_t *mismatches,
     SWD_Program_ProgressCb_t callback,
-    void *context);
+    void *context,
+    Target_ValidationReport_t *validation_report);
 
 SWD_Status_t SWD_Program_Image(const Target_Flash_t *target,
                                const uint32_t *image, uint32_t words,

@@ -5,12 +5,20 @@
 #ifndef CORTEX_M_CORE_H
 #define CORTEX_M_CORE_H
 
+#include <stdbool.h>
 #include "../../swd/swd_types.h"
 
 /**
- * @brief Halt the target Cortex-M core through DHCSR.
+ * @brief Check whether the target Cortex-M core is halted.
+ * @param halted [out] true when DHCSR.S_HALT is set.
+ * @return SWD status from the underlying memory read.
+ */
+SWD_Status_t CortexM_IsHalted(bool *halted);
+
+/**
+ * @brief Halt the target Cortex-M core and confirm the halted state.
  * @note Requires an initialized SWD connection and MEM-AP.
- * @return SWD status from the underlying memory write.
+ * @return SWD_STATUS_TIMEOUT if the core does not halt within the poll limit.
  */
 SWD_Status_t CortexM_Halt(void);
 
