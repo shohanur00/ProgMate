@@ -36,7 +36,7 @@
 
 #define F4_ERASE_TIMEOUT_MS     6000U
 #define F4_PROGRAM_TIMEOUT_MS   1000U
-#define F4_WAIT_MAX_POLLS       10000000U
+#define F4_WAIT_MAX_POLLS       250000U
 #define F4_READ_CHUNK_WORDS     64U
 
 static bool Flash_RangeValid(const STM32F4_FlashGeometry_t *geometry,
@@ -53,6 +53,15 @@ static bool Flash_RangeValid(const STM32F4_FlashGeometry_t *geometry,
     if (offset > geometry->flash_size) return false;
 
     return words <= ((geometry->flash_size - offset) / sizeof(uint32_t));
+}
+
+/* Never modify FLASH_CR while BSY is asserted. */
+static void Flash_ClearOperationIfIdle(void)
+{
+    uint32_t sr = 0U;
+    if (SWD_Mem_Read32(F4_FLASH_SR, &sr) != SWD_STATUS_OK) return;
+    if ((sr & F4_SR_BSY) != 0U) return;
+    (void)SWD_Mem_Write32(F4_FLASH_CR, 0U);
 }
 
 static SWD_Status_t Flash_WaitIdle(uint32_t *sr, uint32_t timeout_ms)
@@ -152,13 +161,13 @@ SWD_Status_t STM32F4_Flash_MassErase(void)
 
     /* RM0368: configure x32 parallelism, select mass erase, then start. */
     status = SWD_Mem_Write32(F4_FLASH_CR, F4_CR_PSIZE_X32 | F4_CR_MER);
-    if (status != SWD_STATUS_OK) return status;
+    if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
 
     status = SWD_Mem_Write32(F4_FLASH_CR,
                              F4_CR_PSIZE_X32 | F4_CR_MER | F4_CR_STRT);
     if (status == SWD_STATUS_OK) status = Flash_WaitIdle(&sr, F4_ERASE_TIMEOUT_MS);
 
-    if (status != SWD_STATUS_OK) return status;
+    if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
     status = SWD_Mem_Write32(F4_FLASH_CR, 0U);
     if (status != SWD_STATUS_OK) return status;
     return Flash_CheckResult(sr);
@@ -205,11 +214,11 @@ SWD_Status_t STM32F4_Flash_EraseRange(const STM32F4_FlashGeometry_t *geometry,
             const uint32_t cr = F4_CR_PSIZE_X32 | F4_CR_SER |
                                 (sector->hardware_id << F4_CR_SNB_SHIFT);
             status = SWD_Mem_Write32(F4_FLASH_CR, cr);
-            if (status != SWD_STATUS_OK) return status;
+            if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
             status = SWD_Mem_Write32(F4_FLASH_CR, cr | F4_CR_STRT);
-            if (status != SWD_STATUS_OK) return status;
+            if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
             status = Flash_WaitIdle(&sr, F4_ERASE_TIMEOUT_MS);
-            if (status != SWD_STATUS_OK) return status;
+            if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
             status = SWD_Mem_Write32(F4_FLASH_CR, 0U);
             if (status != SWD_STATUS_OK) return status;
             status = Flash_CheckResult(sr);
@@ -238,12 +247,12 @@ SWD_Status_t STM32F4_Flash_Program(const STM32F4_FlashGeometry_t *geometry,
         if (status != SWD_STATUS_OK) return status;
 
         status = SWD_Mem_Write32(F4_FLASH_CR, F4_CR_PSIZE_X32 | F4_CR_PG);
-        if (status != SWD_STATUS_OK) return status;
+        if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
 
         status = SWD_Mem_Write32(address + (i * sizeof(uint32_t)), data[i]);
         if (status == SWD_STATUS_OK) status = Flash_WaitIdle(&sr, F4_PROGRAM_TIMEOUT_MS);
 
-        if (status != SWD_STATUS_OK) return status;
+        if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
         status = SWD_Mem_Write32(F4_FLASH_CR, 0U);
         if (status != SWD_STATUS_OK) return status;
 

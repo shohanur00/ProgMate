@@ -59,16 +59,6 @@ SWD_Status_t SWD_Program_PackageWithProgress(
     void *context,
     Target_ValidationReport_t *validation_report);
 
-SWD_Status_t SWD_Program_Image(const Target_Flash_t *target,
-                               const uint32_t *image, uint32_t words,
-                               uint32_t *mismatches);
-
-SWD_Status_t SWD_Program_ImageWithProgress(const Target_Flash_t *target,
-                                           const uint32_t *image, uint32_t words,
-                                           uint32_t *mismatches,
-                                           SWD_Program_ProgressCb_t callback,
-                                           void *context);
-
 /**
  * @brief Release the halted Cortex-M core and request a system reset.
  */

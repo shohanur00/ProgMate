@@ -9,6 +9,7 @@
 #define STM32G0_DBGMCU_IDCODE_ADDRESS 0x40015800UL
 #define STM32G0_FLASH_SIZE_ADDRESS    0x1FFF75E0UL
 #define CORTEX_M_CPUID_ADDRESS        0xE000ED00UL
+#define STM32G0_DEVICE_ID_G030        0x0466UL
 
 static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *info)
 {
@@ -22,6 +23,8 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     info->cpuid = 0U;
     info->dbg_idcode = 0U;
     info->flash_size_bytes = 0U;
+    info->sram_start_address = 0U;
+    info->sram_size_bytes = 0U;
 
     status = SWD_ReadDPIDCODE(&info->dp_idcode);
     if (status != SWD_STATUS_OK) { return status; }
@@ -36,6 +39,13 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     if (status != SWD_STATUS_OK) { return status; }
 
     info->flash_size_bytes = (flash_size_kb & 0xFFFFUL) * 1024UL;
+    if ((info->dbg_idcode & 0x0FFFUL) != STM32G0_DEVICE_ID_G030)
+    {
+        info->flash_size_bytes = 0U;
+        return SWD_STATUS_INVALID_PARAM;
+    }
+    info->sram_start_address = STM32G0_SRAM_START;
+    info->sram_size_bytes = STM32G0_SRAM_SIZE_BYTES;
     status = STM32G0_Flash_SetSize(info->flash_size_bytes);
     if (status != SWD_STATUS_OK)
     {

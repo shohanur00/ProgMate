@@ -143,6 +143,8 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     info->cpuid = 0U;
     info->dbg_idcode = 0U;
     info->flash_size_bytes = 0U;
+    info->sram_start_address = 0U;
+    info->sram_size_bytes = 0U;
 
     status = SWD_ReadDPIDCODE(&info->dp_idcode);
     if (status != SWD_STATUS_OK) return status;
@@ -153,7 +155,13 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     status = SWD_Mem_Read32(STM32F4_DBGMCU_IDCODE_ADDRESS, &info->dbg_idcode);
     if (status != SWD_STATUS_OK) return status;
 
-    device_id = info->dbg_idcode & STM32F4_DEVICE_ID_MASK;
+    device_id = info->dbg_idcode & STM32F4_DEVICE_ID_MASK;    if (device_id == STM32F4_DEVICE_ID_F401_BC)
+        info->sram_size_bytes = 64UL * 1024UL;
+    else if (device_id == STM32F4_DEVICE_ID_F401_DE)
+        info->sram_size_bytes = 96UL * 1024UL;
+    if (info->sram_size_bytes != 0U)
+        info->sram_start_address = STM32F4_SRAM_START;
+
     maximum_flash_size = Target_GetMaximumFlashSize(device_id);
     if (maximum_flash_size == 0U)
         return SWD_STATUS_INVALID_PARAM;
@@ -252,7 +260,7 @@ const Target_Flash_t STM32F4_FlashTarget =
     .flash_start = STM32F4_FLASH_START,
     .flash_size = STM32F4_FLASH_MAX_SIZE_BYTES,
     .sram_start = STM32F4_SRAM_START,
-    .sram_size = STM32F4_SRAM_SIZE_BYTES,
+    .sram_size = STM32F4_SRAM_MAX_SIZE_BYTES,
     .erase_unit_bytes = STM32F4_FLASH_MIN_SECTOR_BYTES,
     .capabilities = TARGET_CAP_SWD | TARGET_CAP_MASS_ERASE | TARGET_CAP_PAGE_ERASE |
                     TARGET_CAP_READ_MEMORY | TARGET_CAP_WRITE_MEMORY |

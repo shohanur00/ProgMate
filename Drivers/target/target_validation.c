@@ -58,7 +58,7 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
 {
     const Target_PackageHeader_t *meta;
     Target_PackageHeader_t header_copy;
-    Target_RuntimeInfo_t actual = {0U, 0U, 0U, 0U};
+    Target_RuntimeInfo_t actual = {0U};
     SWD_Status_t status;
     uint32_t expected_package_size;
     uint32_t device_id;
@@ -97,9 +97,9 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
         (memchr(meta->target_name, '\0', sizeof(meta->target_name)) == NULL))
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
 
-    /* Zero is retained for in-memory development fixtures; packaged files
-     * must carry the calculated header CRC as specified in FORMAT.md. */
-    if (meta->header_crc32 != 0U)
+    /* Header metadata controls target selection and destructive Flash actions. */
+    if (meta->header_crc32 == 0U)
+        return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE_CRC);
     {
         memcpy(&header_copy, meta, sizeof(header_copy));
         header_copy.header_crc32 = 0U;
@@ -126,7 +126,8 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
     if ((meta->flash_start_address != target->flash_start) ||
         (meta->flash_size_bytes > target->flash_size) ||
         (meta->sram_start_address != target->sram_start) ||
-        (meta->sram_size_bytes != target->sram_size))
+        (meta->sram_size_bytes == 0U) ||
+        (meta->sram_size_bytes > target->sram_size))
         return Validation_Fail(report, TARGET_VALIDATION_MEMORY_MAP_MISMATCH);
 
     if ((meta->erase_unit_bytes != target->erase_unit_bytes) ||
@@ -247,6 +248,13 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
          ((uint32_t)meta->revision_id & meta->revision_id_mask)))
     {
         if (report != NULL) report->result = TARGET_VALIDATION_REVISION_MISMATCH;
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    if ((actual.sram_start_address != meta->sram_start_address) ||
+        (actual.sram_size_bytes != meta->sram_size_bytes))
+    {
+        if (report != NULL) report->result = TARGET_VALIDATION_MEMORY_MAP_MISMATCH;
         return SWD_STATUS_INVALID_PARAM;
     }
 

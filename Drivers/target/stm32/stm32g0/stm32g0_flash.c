@@ -64,7 +64,7 @@ static uint32_t s_flash_size = STM32G0_FLASH_SIZE_BYTES;
  */
 #define G0F_ERASE_TIMEOUT_MS    6000U
 #define G0F_PROGRAM_TIMEOUT_MS  1000U
-#define G0F_WAIT_MAX_POLLS      10000000U
+#define G0F_WAIT_MAX_POLLS      250000U
 
 /* Words read per block in Verify / BlankCheck (stack buffer, 256 bytes). */
 #define G0F_READ_CHUNK_WORDS    64U
@@ -104,6 +104,16 @@ static bool Flash_RangeValid(uint32_t address, uint32_t words)
 
 
 /* Wait until BSY1 clears. The last FLASH_SR value is returned in *sr. */
+/* Never modify FLASH_CR while BSY1/CFGBSY is asserted. */
+static void Flash_ClearOperationIfIdle(void)
+{
+    uint32_t sr = 0U;
+    if (SWD_Mem_Read32(G0F_REG_SR, &sr) != SWD_STATUS_OK) return;
+    if ((sr & (G0F_SR_BSY1 | G0F_SR_CFGBSY)) != 0U) return;
+    (void)SWD_Mem_Write32(G0F_REG_CR, 0U);
+}
+
+
 static SWD_Status_t Flash_WaitIdle(uint32_t *sr, uint32_t timeout_ms)
 {
     SWD_Status_t status;
@@ -216,7 +226,7 @@ SWD_Status_t STM32G0_Flash_MassErase(void)
 
     /* Select mass erase first, then start it in a second write. */
     status = SWD_Mem_Write32(G0F_REG_CR, G0F_CR_MER1);
-    if (status != SWD_STATUS_OK) { return status; }
+    if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
 
     status = SWD_Mem_Write32(G0F_REG_CR, G0F_CR_MER1 | G0F_CR_STRT);
     if (status == SWD_STATUS_OK)
@@ -224,10 +234,10 @@ SWD_Status_t STM32G0_Flash_MassErase(void)
         status = Flash_WaitIdle(&sr, G0F_ERASE_TIMEOUT_MS);
     }
 
-    if (status != SWD_STATUS_OK) { return status; }
+    if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
 
     status = SWD_Mem_Write32(G0F_REG_CR, 0U);              /* clear MER1 */
-    if (status != SWD_STATUS_OK) { return status; }
+    if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
 
     if ((sr & G0F_SR_ERR_MASK) != 0U)
     {
@@ -282,7 +292,7 @@ SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size)
         status = SWD_Mem_Write32(G0F_REG_CR, cr);
         if (status != SWD_STATUS_OK)
         {
-            (void)SWD_Mem_Write32(G0F_REG_CR, 0U);
+            Flash_ClearOperationIfIdle();
             return status;
         }
 
@@ -294,6 +304,7 @@ SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size)
 
         if (status != SWD_STATUS_OK)
         {
+            Flash_ClearOperationIfIdle();
             return status;
         }
 
@@ -334,7 +345,7 @@ static SWD_Status_t Flash_ProgramDW(uint32_t address,
     const uint32_t data[2] = { lo, hi };
 
     status = SWD_Mem_Write32(G0F_REG_CR, G0F_CR_PG);
-    if (status != SWD_STATUS_OK) { return status; }
+    if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
 
     status = SWD_Mem_WriteBlock(address, data, 2U);
 

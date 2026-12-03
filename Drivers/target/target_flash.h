@@ -9,6 +9,8 @@ typedef struct
     uint32_t cpuid;
     uint32_t dbg_idcode;
     uint32_t flash_size_bytes;
+    uint32_t sram_start_address;
+    uint32_t sram_size_bytes;
 } Target_RuntimeInfo_t;
 
 typedef enum

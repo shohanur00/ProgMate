@@ -17,7 +17,7 @@
 #include "../../target/cortex_m/cortex_m_core.h"
 
 
-/* Words handled per step in program and verify phases (1024 words = 4 KB). */
+/* Words handled per step in program and verify phases (512 words = 2 KB). */
 #define PROG_CHUNK_WORDS          512U
 
 static SWD_Status_t ProgramImageWithErase(
@@ -65,6 +65,8 @@ SWD_Status_t SWD_Program_PackageWithProgress(
         validation->actual.cpuid = 0U;
         validation->actual.dbg_idcode = 0U;
         validation->actual.flash_size_bytes = 0U;
+        validation->actual.sram_start_address = 0U;
+        validation->actual.sram_size_bytes = 0U;
         return SWD_STATUS_INVALID_PARAM;
     }
 
@@ -224,23 +226,6 @@ static SWD_Status_t ProgramImageWithErase(
 
     *mismatches = total_mismatches;
     return (total_mismatches == 0U) ? SWD_STATUS_OK : SWD_STATUS_VERIFY_FAIL;
-}
-
-SWD_Status_t SWD_Program_ImageWithProgress(const Target_Flash_t *target,
-                                           const uint32_t *image, uint32_t words,
-                                           uint32_t *mismatches,
-                                           SWD_Program_ProgressCb_t callback,
-                                           void *context)
-{
-    return ProgramImageWithErase(target, image, words, mismatches, callback, context,
-                                 TARGET_FLASH_ERASE_MASS, 0U, 0U, true);
-}
-
-SWD_Status_t SWD_Program_Image(const Target_Flash_t *target,
-                               const uint32_t *image, uint32_t words,
-                               uint32_t *mismatches)
-{
-    return SWD_Program_ImageWithProgress(target, image, words, mismatches, NULL, NULL);
 }
 
 /* --------------------------------------------------------------------------
