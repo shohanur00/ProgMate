@@ -13,6 +13,7 @@
 #include "../../target/package/target_package.h"
 #include "../../target/target_flash.h"
 #include "../../target/target_validation.h"
+#include "../../target/target_registry.h"
 #include "../../target/cortex_m/cortex_m_core.h"
 
 
@@ -30,7 +31,6 @@ static SWD_Status_t ProgramImageWithErase(
  * The package image is not copied; the engine programs directly from its array.
  */
 SWD_Status_t SWD_Program_PackageWithProgress(
-    const Target_Flash_t *target,
     const Target_ImagePackage_t *package,
     uint32_t *mismatches,
     SWD_Program_ProgressCb_t callback,
@@ -39,10 +39,34 @@ SWD_Status_t SWD_Program_PackageWithProgress(
 {
     Target_ValidationReport_t local_validation;
     Target_ValidationReport_t *validation = (validation_report != NULL) ? validation_report : &local_validation;
+    const Target_Flash_t *target;
     SWD_Status_t status;
 
-    if (mismatches == NULL) return SWD_STATUS_INVALID_PARAM;
+    if ((mismatches == NULL) || (package == NULL))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
     *mismatches = 0xFFFFFFFFUL;
+
+    /*
+     * Resolve the Flash algorithm exclusively from package metadata.
+     * No target-specific descriptor is supplied by the caller.
+     */
+    target = Target_Registry_Find(
+        package->metadata.target_vendor_id,
+        package->metadata.target_family_id,
+        package->metadata.algorithm_id);
+
+    if (target == NULL)
+    {
+        validation->result = TARGET_VALIDATION_REGISTRY_MISMATCH;
+        validation->swd_status = SWD_STATUS_INVALID_PARAM;
+        validation->actual.dp_idcode = 0U;
+        validation->actual.cpuid = 0U;
+        validation->actual.dbg_idcode = 0U;
+        validation->actual.flash_size_bytes = 0U;
+        return SWD_STATUS_INVALID_PARAM;
+    }
 
     /* Validate all package and silicon data before any destructive operation. */
     status = Target_ValidatePackage(target, package, validation);
@@ -71,12 +95,11 @@ SWD_Status_t SWD_Program_PackageWithProgress(
     }
 }
 
-SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
-                                 const Target_ImagePackage_t *package,
+SWD_Status_t SWD_Program_Package(const Target_ImagePackage_t *package,
                                  uint32_t *mismatches,
                                  Target_ValidationReport_t *validation_report)
 {
-    return SWD_Program_PackageWithProgress(target, package, mismatches, NULL, NULL,
+    return SWD_Program_PackageWithProgress(package, mismatches, NULL, NULL,
                                            validation_report);
 }
 

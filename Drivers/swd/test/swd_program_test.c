@@ -4,7 +4,6 @@
 
 #include "../program/swd_program.h"
 #include "../swd.h"
-#include "../../target/stm32/stm32g0/stm32g0_target.h"
 #include "target_image.h"
 
 #include "logger/frontend/logger.h"
@@ -65,8 +64,7 @@ void SWD_TestProgramImage(void)
     LOG_INFO(LOG_MODULE_SWD,
              "Programming started (DESTRUCTIVE)");
 
-    status = SWD_Program_Package(&STM32G0_FlashTarget,
-                                  &g_target_package, &mismatches, &validation);
+    status = SWD_Program_Package(&g_target_package, &mismatches, &validation);
 
     LOG_INFO(LOG_MODULE_SWD, "Package validation: %s",
              Target_ValidationResultName(validation.result));

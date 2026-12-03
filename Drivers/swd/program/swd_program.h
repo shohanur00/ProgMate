@@ -36,27 +36,23 @@ typedef void (*SWD_Program_ProgressCb_t)(SWD_Program_Phase_t phase,
                                          void *context);
 
 /**
- * @brief Program an image at the start of the selected target's Flash.
+ * @brief Program a validated package using the Flash driver selected from metadata.
  *
  * Sequence: unlock, erase_all, program, lock, verify.
  * The Flash is locked again after programming, including on an error path.
  *
- * @param target      selected target descriptor (geometry + operation table)
- * @param image       image as little-endian 32-bit words
- * @param words       non-zero, even number of words
+ * @param package    package metadata and image
  * @param mismatches  receives the number of mismatched words after verification
  *
  * *mismatches is initialized to 0xFFFFFFFF ("not verified"). A non-zero
  * verification mismatch returns SWD_STATUS_VERIFY_FAIL. The optional report
  * receives the exact package/target validation result and runtime identifiers.
  */
-SWD_Status_t SWD_Program_Package(const Target_Flash_t *target,
-                                const Target_ImagePackage_t *package,
+SWD_Status_t SWD_Program_Package(const Target_ImagePackage_t *package,
                                 uint32_t *mismatches,
                                 Target_ValidationReport_t *validation_report);
 
 SWD_Status_t SWD_Program_PackageWithProgress(
-    const Target_Flash_t *target,
     const Target_ImagePackage_t *package,
     uint32_t *mismatches,
     SWD_Program_ProgressCb_t callback,
