@@ -1,4 +1,3 @@
-
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -68,6 +67,11 @@ void SWD_TestProgramImage(void)
 
     LOG_INFO(LOG_MODULE_SWD, "Package validation: %s",
              Target_ValidationResultName(validation.result));
+    LOG_INFO(LOG_MODULE_SWD,
+             "Target IDCODE: 0x%08lX (Device ID: 0x%03lX), Flash: %lu KB",
+             (unsigned long)validation.actual.dbg_idcode,
+             (unsigned long)(validation.actual.dbg_idcode & 0x0FFFUL),
+             (unsigned long)(validation.actual.flash_size_bytes / 1024UL));
 
     if (status != SWD_STATUS_OK)
     {
