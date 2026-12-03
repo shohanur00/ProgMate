@@ -1,4 +1,5 @@
 #include "target_image.h"
+#include "../../target/stm32/stm32f4/stm32f4_target.h"
 
 /*
  * The payload is reused only as a programming/verify test image.
