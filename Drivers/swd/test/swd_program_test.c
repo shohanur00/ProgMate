@@ -3,6 +3,7 @@
 
 #include "../program/swd_program.h"
 #include "../swd.h"
+#include "../mem/swd_mem.h"
 #include "target_image.h"
 
 #include "logger/frontend/logger.h"
@@ -41,25 +42,52 @@ void SWD_TestProgramImage(void)
              (unsigned long)g_target_package.metadata.image_size,
              (unsigned long)(g_target_package.metadata.image_size / 4U));
 
-    /* Step 2: Connect to target */
-    status = SWD_Connect();
-
+    /* Step 2: Initialise the SWD physical layer. */
+    status = SWD_Init();
     if (status != SWD_STATUS_OK)
     {
-        LOG_ERROR(LOG_MODULE_SWD,
-                  "Target connect: FAIL (%d)", status);
+        LOG_ERROR(LOG_MODULE_SWD, "SWD init: FAIL (%d)", status);
         return;
     }
 
-    LOG_INFO(LOG_MODULE_SWD, "Target connect: PASS");
+    /* Step 3: Enter SWD mode and read DPIDR as the first DP transaction. */
+    status = SWD_Connect();
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "Target connect: FAIL (%d)", status);
+        return;
+    }
 
-    /*
-     * Step 3:
-     * Halt target here if your SWD API provides a halt function.
-     * Example: SWD_HaltTarget();
-     */
+    uint32_t dp_idcode = 0U;
+    status = SWD_ReadDPIDCODE(&dp_idcode);
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "Target DPIDR read: FAIL (%d)", status);
+        return;
+    }
 
-    /* Step 4: Program and verify */
+    LOG_INFO(LOG_MODULE_SWD, "Target connect: PASS, DPIDR = 0x%08lX",
+             (unsigned long)dp_idcode);
+
+    /* Step 4: Request and confirm Debug/System power-up. */
+    status = SWD_RequestDebugSystemPower();
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "Target power-up: FAIL (%d)", status);
+        return;
+    }
+
+    /* Step 5: Configure MEM-AP before any target memory access. */
+    status = SWD_Mem_Init();
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "MEM-AP init: FAIL (%d)", status);
+        return;
+    }
+
+    LOG_INFO(LOG_MODULE_SWD, "Target debug access: READY");
+
+    /* Step 6: Program and verify */
     LOG_INFO(LOG_MODULE_SWD,
              "Programming started (DESTRUCTIVE)");
 
