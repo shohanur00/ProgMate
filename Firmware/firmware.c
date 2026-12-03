@@ -44,7 +44,7 @@ void Firmware_Setup(void)
     TimeCore_StartTimer(Target_Reset_timer);
 
     CortexM_RequestSystemReset();
-    SWD_FlashTestImageF4();  // STM32F401RCT6 mass erase + program + verify test.
+    SWD_TestProgramImage();  // STM32G030F6P6 package-based program + verify test.
 
 }
 
