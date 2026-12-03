@@ -272,6 +272,7 @@ else()
     Drivers/target/stm32/stm32f4/stm32f4_flash.c
     Drivers/target/stm32/stm32f4/stm32f4_target.c
     Drivers/target/target_validation.c
+    Drivers/target/package/target_package_reader.c
     Drivers/swd/test/swd_flash_test.c
     Drivers/swd/program/swd_program.c
     Drivers/swd/test/target_image.c
