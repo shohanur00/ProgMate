@@ -169,7 +169,7 @@ SWD_Status_t STM32F4_Flash_MassErase(void)
 
     if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
     status = SWD_Mem_Write32(F4_FLASH_CR, 0U);
-    if (status != SWD_STATUS_OK) return status;
+    if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
     return Flash_CheckResult(sr);
 }
 
@@ -220,12 +220,14 @@ SWD_Status_t STM32F4_Flash_EraseRange(const STM32F4_FlashGeometry_t *geometry,
             status = Flash_WaitIdle(&sr, F4_ERASE_TIMEOUT_MS);
             if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
             status = SWD_Mem_Write32(F4_FLASH_CR, 0U);
-            if (status != SWD_STATUS_OK) return status;
+            if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
             status = Flash_CheckResult(sr);
             if (status != SWD_STATUS_OK) return status;
         }
     }
-    return SWD_Mem_Write32(F4_FLASH_CR, 0U);
+    status = SWD_Mem_Write32(F4_FLASH_CR, 0U);
+    if (status != SWD_STATUS_OK) Flash_ClearOperationIfIdle();
+    return status;
 }
 
 SWD_Status_t STM32F4_Flash_Program(const STM32F4_FlashGeometry_t *geometry,

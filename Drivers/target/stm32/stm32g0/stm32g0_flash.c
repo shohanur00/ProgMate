@@ -103,7 +103,6 @@ static bool Flash_RangeValid(uint32_t address, uint32_t words)
 }
 
 
-/* Wait until BSY1 clears. The last FLASH_SR value is returned in *sr. */
 /* Never modify FLASH_CR while BSY1/CFGBSY is asserted. */
 static void Flash_ClearOperationIfIdle(void)
 {
@@ -114,6 +113,7 @@ static void Flash_ClearOperationIfIdle(void)
 }
 
 
+/* Wait until BSY1 clears. The last FLASH_SR value is returned in *sr. */
 static SWD_Status_t Flash_WaitIdle(uint32_t *sr, uint32_t timeout_ms)
 {
     SWD_Status_t status;
@@ -311,6 +311,7 @@ SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size)
         status = SWD_Mem_Write32(G0F_REG_CR, 0U);
         if (status != SWD_STATUS_OK)
         {
+            Flash_ClearOperationIfIdle();
             return status;
         }
 

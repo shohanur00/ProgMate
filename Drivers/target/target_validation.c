@@ -100,13 +100,11 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
     /* Header metadata controls target selection and destructive Flash actions. */
     if (meta->header_crc32 == 0U)
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE_CRC);
-    {
-        memcpy(&header_copy, meta, sizeof(header_copy));
-        header_copy.header_crc32 = 0U;
-        if (Validation_CRC32((const uint8_t *)&header_copy,
-                             (uint32_t)sizeof(header_copy)) != meta->header_crc32)
-            return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE_CRC);
-    }
+    memcpy(&header_copy, meta, sizeof(header_copy));
+    header_copy.header_crc32 = 0U;
+    if (Validation_CRC32((const uint8_t *)&header_copy,
+                         (uint32_t)sizeof(header_copy)) != meta->header_crc32)
+        return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE_CRC);
 
     for (reserved_index = 0U; reserved_index < sizeof(meta->reserved); reserved_index++)
     {
