@@ -142,6 +142,8 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     info->dp_idcode = 0U;
     info->cpuid = 0U;
     info->dbg_idcode = 0U;
+    info->device_id = 0U;
+    info->revision_id = 0U;
     info->flash_size_bytes = 0U;
     info->sram_start_address = 0U;
     info->sram_size_bytes = 0U;
@@ -156,6 +158,8 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     if (status != SWD_STATUS_OK) return status;
 
     device_id = info->dbg_idcode & STM32F4_DEVICE_ID_MASK;
+    info->device_id = device_id;
+    info->revision_id = (info->dbg_idcode >> 16U) & 0xFFFFUL;
     /* Validate the contiguous system SRAM window; separate CCM is excluded. */
     switch (device_id)
     {
