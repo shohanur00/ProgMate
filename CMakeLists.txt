@@ -257,6 +257,8 @@ else()
     # -------------------------------------------------------------------------
 
     Firmware/firmware.c
+    Drivers/storage/storage.c
+    Drivers/storage/ram/storage_ram.c
     Drivers/swd/physical_layer/swd_phy.c
     Drivers/swd/timer/swd_timer.c
     Drivers/swd/protocol/swd_protocol.c
