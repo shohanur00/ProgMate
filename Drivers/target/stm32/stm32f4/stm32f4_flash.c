@@ -36,7 +36,7 @@
 
 #define F4_ERASE_TIMEOUT_MS     6000U
 #define F4_PROGRAM_TIMEOUT_MS   1000U
-#define F4_WAIT_MAX_POLLS       250000U
+#define F4_WAIT_MAX_POLLS       1000000U
 #define F4_READ_CHUNK_WORDS     64U
 
 static bool Flash_RangeValid(const STM32F4_FlashGeometry_t *geometry,

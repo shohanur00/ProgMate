@@ -64,7 +64,7 @@ static uint32_t s_flash_size = STM32G0_FLASH_SIZE_BYTES;
  */
 #define G0F_ERASE_TIMEOUT_MS    6000U
 #define G0F_PROGRAM_TIMEOUT_MS  1000U
-#define G0F_WAIT_MAX_POLLS      250000U
+#define G0F_WAIT_MAX_POLLS      1000000U
 
 /* Words read per block in Verify / BlankCheck (stack buffer, 256 bytes). */
 #define G0F_READ_CHUNK_WORDS    64U
@@ -366,7 +366,11 @@ static SWD_Status_t Flash_ProgramDW(uint32_t address,
     /* BSY is confirmed clear, so PG can now be safely cleared. */
     {
         SWD_Status_t cleanup_status = SWD_Mem_Write32(G0F_REG_CR, 0U);
-        if (cleanup_status != SWD_STATUS_OK) { return cleanup_status; }
+        if (cleanup_status != SWD_STATUS_OK)
+        {
+            Flash_ClearOperationIfIdle();
+            return cleanup_status;
+        }
     }
 
     return status;
