@@ -27,8 +27,20 @@ static void OnProgramProgress(SWD_Program_Phase_t phase,
                               uint32_t total,
                               void *context)
 {
+    uint8_t stage_index;
+
     (void)context;
-    Progress_Update((uint8_t)phase, done, total);
+    /* Display order is CRC -> erase -> program -> verify, while preserving
+     * the numeric values of the legacy public phase enum. */
+    switch (phase)
+    {
+        case SWD_PROGRAM_PHASE_CRC_SCAN: stage_index = 0U; break;
+        case SWD_PROGRAM_PHASE_ERASE:    stage_index = 1U; break;
+        case SWD_PROGRAM_PHASE_PROGRAM:  stage_index = 2U; break;
+        case SWD_PROGRAM_PHASE_VERIFY:   stage_index = 3U; break;
+        default: return;
+    }
+    Progress_Update(stage_index, done, total);
 }
 
 void SWD_TestProgramImage(void)

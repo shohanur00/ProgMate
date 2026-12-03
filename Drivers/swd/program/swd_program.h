@@ -26,12 +26,13 @@
 /* Default caller workspace size for streaming programming (bytes). */
 #define SWD_PROGRAM_DEFAULT_WORKSPACE_BYTES (1024U)
 
+/* Keep legacy phase values stable; CRC_SCAN is appended as a new phase. */
 typedef enum
 {
-    SWD_PROGRAM_PHASE_CRC_SCAN = 0,
-    SWD_PROGRAM_PHASE_ERASE,
-    SWD_PROGRAM_PHASE_PROGRAM,
-    SWD_PROGRAM_PHASE_VERIFY
+    SWD_PROGRAM_PHASE_ERASE = 0,
+    SWD_PROGRAM_PHASE_PROGRAM = 1,
+    SWD_PROGRAM_PHASE_VERIFY = 2,
+    SWD_PROGRAM_PHASE_CRC_SCAN = 3
 } SWD_Program_Phase_t;
 
 typedef void (*SWD_Program_ProgressCb_t)(SWD_Program_Phase_t phase,
