@@ -16,6 +16,7 @@ typedef struct
     const uint8_t *image;
     uint32_t read_calls;
     uint32_t fail_on_call;
+    uint32_t mutate_on_call;
 } SourceContext_t;
 
 typedef struct
@@ -40,6 +41,11 @@ static Storage_Status_t Source_Read(void *context, uint32_t offset,
         (source->read_calls >= source->fail_on_call))
     {
         return STORAGE_STATUS_IO_ERROR;
+    }
+    if ((source->mutate_on_call != 0U) &&
+        (source->read_calls == source->mutate_on_call))
+    {
+        ((uint8_t *)source->image)[0] ^= 0xFFU;
     }
     memcpy(buffer, &source->image[offset], length);
     *bytes_read = length;
@@ -194,7 +200,7 @@ static SWD_Status_t RunCase(SourceContext_t *source,
 static void Test_CrcMismatchDoesNotErase(void)
 {
     uint8_t image[IMAGE_BYTES];
-    SourceContext_t source = {image, 0U, 0U};
+    SourceContext_t source = {image, 0U, 0U, 0U};
     Target_PackageHeader_t metadata;
     SWD_Program_Report_t report;
     uint32_t mismatches;
@@ -214,7 +220,7 @@ static void Test_CrcMismatchDoesNotErase(void)
 static void Test_PrescanReadFailureDoesNotErase(void)
 {
     uint8_t image[IMAGE_BYTES];
-    SourceContext_t source = {image, 0U, 1U};
+    SourceContext_t source = {image, 0U, 1U, 0U};
     Target_PackageHeader_t metadata;
     SWD_Program_Report_t report;
     uint32_t mismatches;
@@ -233,7 +239,7 @@ static void Test_PrescanReadFailureDoesNotErase(void)
 static void Test_ProgramReadFailureLocksFlash(void)
 {
     uint8_t image[IMAGE_BYTES];
-    SourceContext_t source = {image, 0U, 5U}; /* 4 CRC reads, fail first program read. */
+    SourceContext_t source = {image, 0U, 5U, 0U}; /* 4 CRC reads, fail first program read. */
     Target_PackageHeader_t metadata;
     SWD_Program_Report_t report;
     uint32_t mismatches;
@@ -253,7 +259,7 @@ static void Test_VerifyReadFailureReturnsSourceError(void)
 {
     uint8_t image[IMAGE_BYTES];
     /* 4 CRC reads + 4 program reads; fail on the first verify read. */
-    SourceContext_t source = {image, 0U, 9U};
+    SourceContext_t source = {image, 0U, 9U, 0U};
     Target_PackageHeader_t metadata;
     SWD_Program_Report_t report;
     uint32_t mismatches;
@@ -268,6 +274,27 @@ static void Test_VerifyReadFailureReturnsSourceError(void)
     assert(report.phase == SWD_PROGRAM_PHASE_VERIFY);
     assert(report.image_offset_bytes == 0U);
     assert(report.source_status == STORAGE_STATUS_IO_ERROR);
+}
+
+
+static void Test_SourceMutationDuringProgramIsDetected(void)
+{
+    uint8_t image[IMAGE_BYTES];
+    /* First 4 reads are the CRC pre-scan; mutate on first program read. */
+    SourceContext_t source = {image, 0U, 0U, 5U};
+    Target_PackageHeader_t metadata;
+    SWD_Program_Report_t report;
+    uint32_t mismatches;
+    memset(image, 0x96, sizeof(image));
+    BuildMetadata(&metadata, image, sizeof(image));
+    ResetTarget();
+
+    assert(RunCase(&source, &metadata, &report, &mismatches) == SWD_STATUS_CRC_FAIL);
+    assert(s_target_context.erase_count == 1U);
+    assert(s_target_context.program_count == 4U);
+    assert(s_target_context.lock_count == 1U);
+    assert(report.phase == SWD_PROGRAM_PHASE_PROGRAM);
+    assert(report.status == SWD_STATUS_CRC_FAIL);
 }
 
 static void Test_StreamingSuccess(void)
@@ -294,6 +321,7 @@ int main(void)
     Test_PrescanReadFailureDoesNotErase();
     Test_ProgramReadFailureLocksFlash();
     Test_VerifyReadFailureReturnsSourceError();
+    Test_SourceMutationDuringProgramIsDetected();
     Test_StreamingSuccess();
     puts("streaming program host tests: PASS");
     return 0;
