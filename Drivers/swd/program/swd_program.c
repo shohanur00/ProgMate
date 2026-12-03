@@ -74,6 +74,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
     const Target_FlashOps_t *ops;
     SWD_Status_t status, lock_status;
     CRC32_IEEE_Context_t crc;
+    CRC32_IEEE_Context_t program_crc;
     uint32_t chunk_limit, chunk_bytes, offset, image_size, total_words;
     uint32_t program_unit, total_mismatches = 0U;
     uint32_t first_mismatch_offset = UINT32_MAX;
@@ -230,6 +231,9 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
         ReportProgress(callback, context, SWD_PROGRAM_PHASE_ERASE, 1U, 1U);
     }
 
+    /* Recompute CRC over the exact byte stream sent to the target. This also
+     * detects source contents changing after the mandatory pre-erase scan. */
+    CRC32_IEEE_Init(&program_crc);
     ReportProgress(callback, context, SWD_PROGRAM_PHASE_PROGRAM, 0U, total_words);
     for (offset = 0U; offset < image_size; )
     {
@@ -245,6 +249,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
             return status;
         }
 
+        CRC32_IEEE_Update(&program_crc, (const uint8_t *)workspace, chunk_bytes);
         status = ops->program(target->context, target->flash_start + offset,
                               workspace, chunk_bytes / sizeof(uint32_t));
         if (status != SWD_STATUS_OK)
@@ -258,6 +263,14 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
         offset += chunk_bytes;
         ReportProgress(callback, context, SWD_PROGRAM_PHASE_PROGRAM,
                        offset / sizeof(uint32_t), total_words);
+    }
+
+    if (CRC32_IEEE_Final(&program_crc) != meta->image_crc32)
+    {
+        (void)ops->lock(target->context);
+        SetReport(program_report, SWD_PROGRAM_PHASE_PROGRAM, image_size,
+                  STORAGE_STATUS_OK, SWD_STATUS_CRC_FAIL);
+        return SWD_STATUS_CRC_FAIL;
     }
 
     lock_status = ops->lock(target->context);
