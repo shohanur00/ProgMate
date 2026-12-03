@@ -45,6 +45,11 @@
 /* --------------------------------------------------------------------------
  * Runtime geometry
  * -------------------------------------------------------------------------- */
+typedef struct
+{
+    uint32_t flash_size_bytes;
+} STM32G0_FlashContext_t;
+
 
 /**
  * @brief Set the detected Flash capacity for the connected target.
@@ -53,7 +58,7 @@
  * @retval SWD_STATUS_OK            size accepted
  * @retval SWD_STATUS_INVALID_PARAM unsupported size; previous size is retained
  */
-SWD_Status_t STM32G0_Flash_SetSize(uint32_t bytes);
+SWD_Status_t STM32G0_Flash_SetSize(STM32G0_FlashContext_t *context, uint32_t bytes);
 
 
 /* --------------------------------------------------------------------------
@@ -103,7 +108,8 @@ SWD_Status_t STM32G0_Flash_MassErase(void);
  * @param address First Flash address; must be page aligned.
  * @param size Number of bytes; must be a non-zero page multiple.
  */
-SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size);
+SWD_Status_t STM32G0_Flash_EraseRange(const STM32G0_FlashContext_t *context,
+                                      uint32_t address, uint32_t size);
 
 
 /* --------------------------------------------------------------------------
@@ -131,7 +137,8 @@ SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size);
  * @retval SWD_STATUS_WAIT          controller was already busy
  * @retval SWD_STATUS_TIMEOUT       controller did not become idle in time
  */
-SWD_Status_t STM32G0_Flash_Program(uint32_t address, const uint32_t *data, uint32_t words);
+SWD_Status_t STM32G0_Flash_Program(const STM32G0_FlashContext_t *context,
+                                   uint32_t address, const uint32_t *data, uint32_t words);
 
 
 /* --------------------------------------------------------------------------
@@ -155,8 +162,9 @@ SWD_Status_t STM32G0_Flash_Program(uint32_t address, const uint32_t *data, uint3
  * @retval SWD_STATUS_INVALID_PARAM NULL pointer or range outside Flash
  * @retval other                    SWD transfer error while reading
  */
-SWD_Status_t STM32G0_Flash_Verify(uint32_t address, const uint32_t *data,
-                              uint32_t words, uint32_t *mismatches);
+SWD_Status_t STM32G0_Flash_Verify(const STM32G0_FlashContext_t *context,
+                                  uint32_t address, const uint32_t *data,
+                                  uint32_t words, uint32_t *mismatches);
 
 /**
  * @brief  Count the words that are not erased.
@@ -171,6 +179,7 @@ SWD_Status_t STM32G0_Flash_Verify(uint32_t address, const uint32_t *data,
  * @retval SWD_STATUS_INVALID_PARAM NULL pointer or range outside Flash
  * @retval other                    SWD transfer error while reading
  */
-SWD_Status_t STM32G0_Flash_BlankCheck(uint32_t address, uint32_t words, uint32_t *non_blank);
+SWD_Status_t STM32G0_Flash_BlankCheck(const STM32G0_FlashContext_t *context,
+                                      uint32_t address, uint32_t words, uint32_t *non_blank);
 
 #endif /* STM32G0_FLASH_H */
