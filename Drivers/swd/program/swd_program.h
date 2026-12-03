@@ -19,14 +19,17 @@
 #include "../../target/target_flash.h"
 #include "../../target/package/target_package.h"
 #include "../../target/target_validation.h"
+#include "../../target/package/target_package_reader.h"
+#include "../../storage/storage.h"
 
-/* --------------------------------------------------------------------------
- * Progress reporting
- * -------------------------------------------------------------------------- */
+
+/* Default caller workspace size for streaming programming (bytes). */
+#define SWD_PROGRAM_DEFAULT_WORKSPACE_BYTES (1024U)
 
 typedef enum
 {
-    SWD_PROGRAM_PHASE_ERASE = 0,
+    SWD_PROGRAM_PHASE_CRC_SCAN = 0,
+    SWD_PROGRAM_PHASE_ERASE,
     SWD_PROGRAM_PHASE_PROGRAM,
     SWD_PROGRAM_PHASE_VERIFY
 } SWD_Program_Phase_t;
@@ -35,29 +38,35 @@ typedef void (*SWD_Program_ProgressCb_t)(SWD_Program_Phase_t phase,
                                          uint32_t done, uint32_t total,
                                          void *context);
 
-/**
- * @brief Program a validated package using the Flash driver selected from metadata.
- *
- * Sequence: unlock, erase_all, program, lock, verify.
- * The Flash is locked again after programming, including on an error path.
- *
- * @param package    package metadata and image
- * @param mismatches  receives the number of mismatched words after verification
- *
- * *mismatches is initialized to 0xFFFFFFFF ("not verified"). A non-zero
- * verification mismatch returns SWD_STATUS_VERIFY_FAIL. The optional report
- * receives the exact package/target validation result and runtime identifiers.
- */
-SWD_Status_t SWD_Program_Package(const Target_ImagePackage_t *package,
-                                uint32_t *mismatches,
-                                Target_ValidationReport_t *validation_report);
+typedef struct
+{
+    SWD_Program_Phase_t phase;
+    uint32_t image_offset_bytes;
+    Storage_Status_t source_status;
+    SWD_Status_t status;
+} SWD_Program_Report_t;
 
-SWD_Status_t SWD_Program_PackageWithProgress(
-    const Target_ImagePackage_t *package,
+/* The caller supplies an aligned workspace whose size is a multiple of the
+ * selected target's program unit. Full image CRC is checked before erase. */
+SWD_Status_t SWD_Program_PackageReaderWithProgress(
+    const Target_PackageReader_t *reader,
+    uint32_t *workspace,
+    uint32_t workspace_size_bytes,
     uint32_t *mismatches,
     SWD_Program_ProgressCb_t callback,
     void *context,
-    Target_ValidationReport_t *validation_report);
+    Target_ValidationReport_t *validation_report,
+    SWD_Program_Report_t *program_report
+);
+
+SWD_Status_t SWD_Program_PackageReader(
+    const Target_PackageReader_t *reader,
+    uint32_t *workspace,
+    uint32_t workspace_size_bytes,
+    uint32_t *mismatches,
+    Target_ValidationReport_t *validation_report,
+    SWD_Program_Report_t *program_report
+);
 
 /**
  * @brief Release the halted Cortex-M core and request a system reset.

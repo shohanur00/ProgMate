@@ -25,7 +25,9 @@ typedef enum
     SWD_STATUS_TIMEOUT,     /**< 5: Polled condition did not occur in time.         */
     SWD_STATUS_INVALID_PARAM, /**< 6: Invalid function argument.                    */
     SWD_STATUS_HW_ERROR,      /**< 7: Hardware / PHY initialization failed.          */
-    SWD_STATUS_VERIFY_FAIL     /**< 8: Flash contents differ from requested image.      */
+    SWD_STATUS_VERIFY_FAIL,    /**< 8: Flash contents differ from requested image.      */
+    SWD_STATUS_SOURCE_ERROR,   /**< 9: Firmware image storage read failed.              */
+    SWD_STATUS_CRC_FAIL        /**< 10: Firmware image CRC does not match package.      */
 } SWD_Status_t;
 
 /* Backward-compatible alias; new code should use SWD_STATUS_INVALID_PARAM. */

@@ -41,9 +41,9 @@ static SWD_Status_t Validation_Fail(Target_ValidationReport_t *report,
     return SWD_STATUS_INVALID_PARAM;
 }
 
-SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
-                                    const Target_ImagePackage_t *package,
-                                    Target_ValidationReport_t *report)
+SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
+                                            const Target_PackageHeader_t *meta,
+                                            Target_ValidationReport_t *report)
 {
     const Target_PackageHeader_t *meta;
     Target_PackageHeader_t header_copy;
@@ -59,11 +59,9 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
         report->actual = actual;
     }
 
-    if ((target == NULL) || (package == NULL) || (package->image == NULL) ||
+    if ((target == NULL) || (meta == NULL) ||
         (target->ops == NULL) || (target->ops->read_identity == NULL))
         return Validation_Fail(report, TARGET_VALIDATION_INVALID_ARGUMENT);
-
-    meta = &package->metadata;
 
     if ((meta->magic != TARGET_PACKAGE_MAGIC) ||
         (meta->format_version != TARGET_PACKAGE_FORMAT_VERSION) ||
@@ -98,10 +96,6 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
         if (meta->reserved[reserved_index] != 0U)
             return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
     }
-
-    if (CRC32_IEEE((const uint8_t *)package->image,
-                         meta->image_size) != meta->image_crc32)
-        return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE_CRC);
 
     if ((meta->target_vendor_id != target->vendor_id) ||
         (meta->target_family_id != target->family_id) ||
@@ -252,5 +246,23 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
         report->result = TARGET_VALIDATION_PASS;
         report->swd_status = SWD_STATUS_OK;
     }
+    return SWD_STATUS_OK;
+}
+
+SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
+                                    const Target_ImagePackage_t *package,
+                                    Target_ValidationReport_t *report)
+{
+    SWD_Status_t status;
+    if ((package == NULL) || (package->image == NULL))
+        return Validation_Fail(report, TARGET_VALIDATION_INVALID_ARGUMENT);
+
+    status = Target_ValidatePackageMetadata(target, &package->metadata, report);
+    if (status != SWD_STATUS_OK) return status;
+
+    if (CRC32_IEEE((const uint8_t *)package->image,
+                   package->metadata.image_size) != package->metadata.image_crc32)
+        return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE_CRC);
+
     return SWD_STATUS_OK;
 }

@@ -31,6 +31,12 @@ typedef struct
 
 const char *Target_ValidationResultName(Target_ValidationResult_t result);
 
+/* Metadata/target checks without dereferencing an image pointer. */
+SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
+                                            const Target_PackageHeader_t *metadata,
+                                            Target_ValidationReport_t *report);
+
+/* Legacy RAM-package validation, including one-shot image CRC. */
 /* Requires SWD connect, debug/system power-up and SWD_Mem_Init() first. */
 SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
                                     const Target_ImagePackage_t *package,
