@@ -15,6 +15,7 @@
 #include "stm32g0_flash.h"
 #include "stm32g0_target.h"
 #include "../../../swd/mem/swd_mem.h"
+#include "../../../timecore/timecore.h"
 
 
 /* --------------------------------------------------------------------------
@@ -58,10 +59,12 @@ static uint32_t s_flash_size = STM32G0_FLASH_SIZE_BYTES;
  * -------------------------------------------------------------------------- */
 
 /*
- * Number of SR reads before giving up. This counts polls, not time, so the
- * real timeout depends on the SWD clock speed.
+ * Time-based operation limits. A bounded poll ceiling is retained as a
+ * fail-safe if the TimeCore interrupt/tick is unavailable.
  */
-#define G0F_POLL_LIMIT          2000U
+#define G0F_ERASE_TIMEOUT_MS    6000U
+#define G0F_PROGRAM_TIMEOUT_MS  1000U
+#define G0F_WAIT_MAX_POLLS      10000000U
 
 /* Words read per block in Verify / BlankCheck (stack buffer, 256 bytes). */
 #define G0F_READ_CHUNK_WORDS    64U
@@ -101,19 +104,29 @@ static bool Flash_RangeValid(uint32_t address, uint32_t words)
 
 
 /* Wait until BSY1 clears. The last FLASH_SR value is returned in *sr. */
-static SWD_Status_t Flash_WaitIdle(uint32_t *sr)
+static SWD_Status_t Flash_WaitIdle(uint32_t *sr, uint32_t timeout_ms)
 {
     SWD_Status_t status;
+    uint32_t start_tick;
+    uint32_t polls = 0U;
 
-    for (uint32_t i = 0U; i < G0F_POLL_LIMIT; i++)
+    if (sr == NULL) { return SWD_STATUS_INVALID_PARAM; }
+
+    start_tick = TimeCore_GetTick();
+
+    for (;;)
     {
         status = SWD_Mem_Read32(G0F_REG_SR, sr);
         if (status != SWD_STATUS_OK) { return status; }
 
         if ((*sr & G0F_SR_BSY1) == 0U) { return SWD_STATUS_OK; }
-    }
 
-    return SWD_STATUS_TIMEOUT;
+        if ((uint32_t)(TimeCore_GetTick() - start_tick) >= timeout_ms)
+            { return SWD_STATUS_TIMEOUT; }
+
+        if (++polls >= G0F_WAIT_MAX_POLLS)
+            { return SWD_STATUS_TIMEOUT; }
+    }
 }
 
 
@@ -208,11 +221,12 @@ SWD_Status_t STM32G0_Flash_MassErase(void)
     status = SWD_Mem_Write32(G0F_REG_CR, G0F_CR_MER1 | G0F_CR_STRT);
     if (status == SWD_STATUS_OK)
     {
-        status = Flash_WaitIdle(&sr);
+        status = Flash_WaitIdle(&sr, G0F_PROGRAM_TIMEOUT_MS);
     }
 
-    (void)SWD_Mem_Write32(G0F_REG_CR, 0U);              /* clear MER1, also after an error */
+    if (status != SWD_STATUS_OK) { return status; }
 
+    status = SWD_Mem_Write32(G0F_REG_CR, 0U);              /* clear MER1 */
     if (status != SWD_STATUS_OK) { return status; }
 
     if ((sr & G0F_SR_ERR_MASK) != 0U)
@@ -275,10 +289,15 @@ SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size)
         status = SWD_Mem_Write32(G0F_REG_CR, cr | G0F_CR_STRT);
         if (status == SWD_STATUS_OK)
         {
-            status = Flash_WaitIdle(&sr);
+            status = Flash_WaitIdle(&sr, G0F_ERASE_TIMEOUT_MS);
         }
 
-        (void)SWD_Mem_Write32(G0F_REG_CR, 0U);
+        if (status != SWD_STATUS_OK)
+        {
+            return status;
+        }
+
+        status = SWD_Mem_Write32(G0F_REG_CR, 0U);
         if (status != SWD_STATUS_OK)
         {
             return status;
@@ -321,7 +340,7 @@ static SWD_Status_t Flash_ProgramDW(uint32_t address,
 
     if (status == SWD_STATUS_OK)
     {
-        status = Flash_WaitIdle(&sr);
+        status = Flash_WaitIdle(&sr, G0F_PROGRAM_TIMEOUT_MS);
     }
 
     if ((status == SWD_STATUS_OK) && ((sr & G0F_SR_ERR_MASK) != 0U))
@@ -330,8 +349,9 @@ static SWD_Status_t Flash_ProgramDW(uint32_t address,
         status = SWD_STATUS_FAULT;
     }
 
-    (void)SWD_Mem_Write32(G0F_REG_CR, 0U);              /* clear PG, also after an error */
+    if (status != SWD_STATUS_OK) { return status; }
 
+    status = SWD_Mem_Write32(G0F_REG_CR, 0U);              /* clear PG */
     return status;
 }
 
