@@ -160,14 +160,15 @@ void SWD_TestProgramImage(void)
                    ProgressSink_Serial,
                    NULL);
 
-    status = SWD_Program_PackageReaderWithProgress(&s_image_reader,
-                                                       s_program_workspace,
-                                                       sizeof(s_program_workspace),
-                                                       &mismatches,
-                                                       OnProgramProgress,
-                                                       NULL,
-                                                       &validation,
-                                                       NULL);
+    status = SWD_Program_PackageReaderWithProgress(
+        &s_image_reader,
+        s_program_workspace,
+        sizeof(s_program_workspace),
+        &mismatches,
+        OnProgramProgress,
+        NULL,
+        &validation,
+        NULL);
 
     LOG_INFO(LOG_MODULE_SWD, "Package validation: %s",
              Target_ValidationResultName(validation.result));
@@ -187,13 +188,13 @@ void SWD_TestProgramImage(void)
 
     LOG_INFO(LOG_MODULE_SWD, "Program image: PASS");
 
-    /* Step 7: Report verification only when the package requested it. */
+    /* Step 8: Report verification only when the package requested it. */
     if ((g_target_package.metadata.package_flags & TARGET_PACKAGE_FLAG_VERIFY) != 0U)
     {
         if (mismatches != 0U)
         {
             LOG_ERROR(LOG_MODULE_SWD,
-                      "Verification: FAIL, mismatches = %d",
+                      "Verification: FAIL, mismatches = %lu",
                       (unsigned long)mismatches);
             return;
         }
@@ -214,7 +215,7 @@ void SWD_TestProgramImage(void)
         LOG_INFO(LOG_MODULE_SWD, "Verification: SKIPPED (package flag disabled)");
     }
 
-    /* Step 8: Release and reset target. */
+    /* Step 9: Release and reset target. */
     status = SWD_Program_RunTarget();
     if (status != SWD_STATUS_OK)
     {
