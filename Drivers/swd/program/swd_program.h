@@ -59,6 +59,19 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
     SWD_Program_Report_t *program_report
 );
 
+/* Backward-compatible RAM-resident package API. */
+SWD_Status_t SWD_Program_Package(const Target_ImagePackage_t *package,
+                                 uint32_t *mismatches,
+                                 Target_ValidationReport_t *validation_report);
+
+SWD_Status_t SWD_Program_PackageWithProgress(
+    const Target_ImagePackage_t *package,
+    uint32_t *mismatches,
+    SWD_Program_ProgressCb_t callback,
+    void *context,
+    Target_ValidationReport_t *validation_report
+);
+
 SWD_Status_t SWD_Program_PackageReader(
     const Target_PackageReader_t *reader,
     uint32_t *workspace,

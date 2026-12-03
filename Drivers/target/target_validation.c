@@ -45,7 +45,6 @@ SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
                                             const Target_PackageHeader_t *meta,
                                             Target_ValidationReport_t *report)
 {
-    const Target_PackageHeader_t *meta;
     Target_PackageHeader_t header_copy;
     Target_RuntimeInfo_t actual = {0U};
     SWD_Status_t status;
@@ -143,11 +142,20 @@ SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
             return Validation_Fail(report, TARGET_VALIDATION_FLASH_GEOMETRY_MISMATCH);
         }
 
-        if ((page_erase != 0U) &&
-            ((((meta->image_size + meta->erase_unit_bytes - 1U) /
-               meta->erase_unit_bytes) * meta->erase_unit_bytes) > meta->flash_size_bytes))
+        if (page_erase != 0U)
         {
-            return Validation_Fail(report, TARGET_VALIDATION_FLASH_GEOMETRY_MISMATCH);
+            uint32_t erase_units;
+
+            if (meta->erase_unit_bytes == 0U)
+                return Validation_Fail(report, TARGET_VALIDATION_FLASH_GEOMETRY_MISMATCH);
+
+            erase_units = meta->image_size / meta->erase_unit_bytes;
+            if ((meta->image_size % meta->erase_unit_bytes) != 0U)
+                erase_units++;
+
+            if ((erase_units > (UINT32_MAX / meta->erase_unit_bytes)) ||
+                ((erase_units * meta->erase_unit_bytes) > meta->flash_size_bytes))
+                return Validation_Fail(report, TARGET_VALIDATION_FLASH_GEOMETRY_MISMATCH);
         }
     }
 

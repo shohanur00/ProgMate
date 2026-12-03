@@ -28,7 +28,6 @@ typedef struct
 } FakeTargetContext_t;
 
 static FakeTargetContext_t s_target_context;
-static const Target_Flash_t *s_target;
 
 static Storage_Status_t Source_Read(void *context, uint32_t offset,
                                     uint8_t *buffer, uint32_t length,
@@ -180,7 +179,6 @@ static SWD_Status_t RunCase(SourceContext_t *source,
     Storage_t storage;
     Target_PackageReader_t reader;
     uint32_t workspace[4]; /* 16 bytes, a multiple of 8-byte program unit. */
-    assert(Storage_ReadExact == Storage_ReadExact); /* Keep Storage API linked. */
     storage.context = source;
     storage.capacity_bytes = metadata->image_size;
     storage.read = Source_Read;
@@ -269,7 +267,6 @@ static void Test_StreamingSuccess(void)
 
 int main(void)
 {
-    (void)s_target;
     Test_CrcMismatchDoesNotErase();
     Test_PrescanReadFailureDoesNotErase();
     Test_ProgramReadFailureLocksFlash();
