@@ -6,6 +6,29 @@
 #include <string.h>
 #include "target_validation.h"
 
+const char *Target_ValidationResultName(Target_ValidationResult_t result)
+{
+    switch (result)
+    {
+        case TARGET_VALIDATION_PASS: return "PASS";
+        case TARGET_VALIDATION_INVALID_ARGUMENT: return "INVALID_ARGUMENT";
+        case TARGET_VALIDATION_BAD_PACKAGE: return "BAD_PACKAGE";
+        case TARGET_VALIDATION_BAD_PACKAGE_CRC: return "BAD_PACKAGE_CRC";
+        case TARGET_VALIDATION_PROTOCOL_MISMATCH: return "PROTOCOL_MISMATCH";
+        case TARGET_VALIDATION_REGISTRY_MISMATCH: return "REGISTRY_MISMATCH";
+        case TARGET_VALIDATION_DPIDR_MISMATCH: return "DPIDR_MISMATCH";
+        case TARGET_VALIDATION_CPUID_MISMATCH: return "CPUID_MISMATCH";
+        case TARGET_VALIDATION_DEVICE_ID_MISMATCH: return "DEVICE_ID_MISMATCH";
+        case TARGET_VALIDATION_REVISION_MISMATCH: return "REVISION_MISMATCH";
+        case TARGET_VALIDATION_FLASH_SIZE_MISMATCH: return "FLASH_SIZE_MISMATCH";
+        case TARGET_VALIDATION_MEMORY_MAP_MISMATCH: return "MEMORY_MAP_MISMATCH";
+        case TARGET_VALIDATION_FLASH_GEOMETRY_MISMATCH: return "FLASH_GEOMETRY_MISMATCH";
+        case TARGET_VALIDATION_CAPABILITY_MISMATCH: return "CAPABILITY_MISMATCH";
+        case TARGET_VALIDATION_IDENTITY_READ_ERROR: return "IDENTITY_READ_ERROR";
+        default: return "UNKNOWN";
+    }
+}
+
 static uint32_t Validation_CRC32(const uint8_t *data, uint32_t length)
 {
     uint32_t crc = 0xFFFFFFFFUL;

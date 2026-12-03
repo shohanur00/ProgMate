@@ -9,6 +9,7 @@
 #include "../../target/stm32/stm32g0/stm32g0_target.h"
 #include "../program/swd_program.h"
 #include "../../target/cortex_m/cortex_m_core.h"
+#include "../../target/target_validation.h"
 #include "target_image.h"
 
 #include "logger/frontend/logger.h"
@@ -66,6 +67,7 @@ static const char *StatusName(SWD_Status_t status)
         case SWD_STATUS_TIMEOUT:       return "TIMEOUT";
         case SWD_STATUS_PARAM:         return "PARAM";
         case SWD_STATUS_HW_ERROR:      return "HW_ERROR";
+        case SWD_STATUS_VERIFY_FAIL:   return "VERIFY_FAIL";
         default:                       return "UNKNOWN";
     }
 }
@@ -544,6 +546,7 @@ void SWD_FlashTestImage(void)
     uint32_t mismatches = 0xFFFFFFFFUL;
     uint32_t t0;
     uint32_t t1;
+    Target_ValidationReport_t validation;
 
     if (s_runs >= SWD_FLASH_TEST_MAX_RUNS) { return; }
     s_runs++;
@@ -559,7 +562,15 @@ void SWD_FlashTestImage(void)
 
     t0 = Ticks();
     status = SWD_Program_PackageWithProgress(&STM32G0_FlashTarget, &g_target_package,
-                                              &mismatches, OnProgramProgress, NULL);
+                                              &mismatches, OnProgramProgress, NULL,
+                                              &validation);
+
+    LOG_INFO(LOG_MODULE_SWD, "PACKAGE VALIDATION: %s, SWD=%s, DPIDR=0x%08X, CPUID=0x%08X, DBGMCU_IDCODE=0x%08X, Flash=%u bytes",
+             Target_ValidationResultName(validation.result), StatusName(validation.swd_status),
+             (unsigned int)validation.actual.dp_idcode,
+             (unsigned int)validation.actual.cpuid,
+             (unsigned int)validation.actual.dbg_idcode,
+             (unsigned int)validation.actual.flash_size_bytes);
     t1 = Ticks();
 
     if (status == SWD_STATUS_OK) { Progress_Finish(); }

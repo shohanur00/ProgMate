@@ -29,6 +29,8 @@ typedef struct
     Target_RuntimeInfo_t actual;
 } Target_ValidationReport_t;
 
+const char *Target_ValidationResultName(Target_ValidationResult_t result);
+
 /* Requires SWD connect, debug/system power-up and SWD_Mem_Init() first. */
 SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
                                     const Target_ImagePackage_t *package,
