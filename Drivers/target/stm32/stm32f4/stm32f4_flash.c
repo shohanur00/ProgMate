@@ -219,7 +219,8 @@ SWD_Status_t STM32F4_Flash_EraseRange(const STM32F4_FlashGeometry_t *geometry,
     return SWD_Mem_Write32(F4_FLASH_CR, 0U);
 }
 
-SWD_Status_t STM32F4_Flash_Program(uint32_t address,
+SWD_Status_t STM32F4_Flash_Program(const STM32F4_FlashGeometry_t *geometry,
+                                   uint32_t address,
                                    const uint32_t *data,
                                    uint32_t words)
 {
@@ -252,7 +253,8 @@ SWD_Status_t STM32F4_Flash_Program(uint32_t address,
     return SWD_STATUS_OK;
 }
 
-SWD_Status_t STM32F4_Flash_Verify(uint32_t address,
+SWD_Status_t STM32F4_Flash_Verify(const STM32F4_FlashGeometry_t *geometry,
+                                  uint32_t address,
                                   const uint32_t *data,
                                   uint32_t words,
                                   uint32_t *mismatches)
@@ -262,7 +264,7 @@ SWD_Status_t STM32F4_Flash_Verify(uint32_t address,
     uint32_t done = 0U;
 
     if ((data == NULL) || (mismatches == NULL) ||
-        !Flash_RangeValid(address, words))
+        !Flash_RangeValid(geometry, address, words))
         return SWD_STATUS_INVALID_PARAM;
 
     *mismatches = 0U;

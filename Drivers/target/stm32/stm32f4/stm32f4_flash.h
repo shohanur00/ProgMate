@@ -27,11 +27,14 @@ typedef struct
 SWD_Status_t STM32F4_Flash_Unlock(void);
 SWD_Status_t STM32F4_Flash_Lock(void);
 SWD_Status_t STM32F4_Flash_MassErase(void);
-SWD_Status_t STM32F4_Flash_EraseRange(const STM32F4_FlashGeometry_t *geometry,\n                                      uint32_t address, uint32_t size);
-SWD_Status_t STM32F4_Flash_Program(uint32_t address,
+SWD_Status_t STM32F4_Flash_EraseRange(const STM32F4_FlashGeometry_t *geometry,
+                                      uint32_t address, uint32_t size);
+SWD_Status_t STM32F4_Flash_Program(const STM32F4_FlashGeometry_t *geometry,
+                                   uint32_t address,
                                    const uint32_t *data,
                                    uint32_t words);
-SWD_Status_t STM32F4_Flash_Verify(uint32_t address,
+SWD_Status_t STM32F4_Flash_Verify(const STM32F4_FlashGeometry_t *geometry,
+                                  uint32_t address,
                                   const uint32_t *data,
                                   uint32_t words,
                                   uint32_t *mismatches);

@@ -18,6 +18,7 @@ static const STM32F4_FlashSector_t s_f401_sectors[] =
     {0x08010000UL, 64UL * 1024UL, 4U},
     {0x08020000UL, 128UL * 1024UL, 5U}
 };
+
 static const STM32F4_FlashGeometry_t s_f401_geometry =
 {
     .flash_start = STM32F4_FLASH_START,
@@ -31,7 +32,9 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     SWD_Status_t status;
     uint32_t flash_size_word = 0U;
     uint32_t flash_size_kb;
-    const STM32F4_FlashGeometry_t *geometry =\n        (const STM32F4_FlashGeometry_t *)context;
+    const STM32F4_FlashGeometry_t *geometry =
+        (const STM32F4_FlashGeometry_t *)context;
+
     if ((info == NULL) || (geometry == NULL)) return SWD_STATUS_INVALID_PARAM;
 
     info->dp_idcode = 0U;
@@ -70,27 +73,42 @@ static SWD_Status_t Target_Unlock(void *context)
     (void)context;
     return STM32F4_Flash_Unlock();
 }
+
 static SWD_Status_t Target_Lock(void *context)
 {
     (void)context;
     return STM32F4_Flash_Lock();
 }
+
 static SWD_Status_t Target_Erase(void *context, Target_FlashEraseMode_t mode,
                                  uint32_t address, uint32_t size)
 {
-    const STM32F4_FlashGeometry_t *geometry =\n        (const STM32F4_FlashGeometry_t *)context;\n    if (mode == TARGET_FLASH_ERASE_MASS)\n        return STM32F4_Flash_MassErase();\n    if (mode == TARGET_FLASH_ERASE_RANGE)\n        return STM32F4_Flash_EraseRange(geometry, address, size);
+    const STM32F4_FlashGeometry_t *geometry =
+        (const STM32F4_FlashGeometry_t *)context;
+
+    if (mode == TARGET_FLASH_ERASE_MASS)
+        return STM32F4_Flash_MassErase();
+
+    if (mode == TARGET_FLASH_ERASE_RANGE)
+        return STM32F4_Flash_EraseRange(geometry, address, size);
+
     return SWD_STATUS_INVALID_PARAM;
 }
+
 static SWD_Status_t Target_Program(void *context, uint32_t address,
                                    const uint32_t *data, uint32_t words)
 {
-    return STM32F4_Flash_Program(\n        (const STM32F4_FlashGeometry_t *)context, address, data, words);
+    return STM32F4_Flash_Program(
+        (const STM32F4_FlashGeometry_t *)context, address, data, words);
 }
+
 static SWD_Status_t Target_Verify(void *context, uint32_t address,
                                   const uint32_t *data, uint32_t words,
                                   uint32_t *mismatches)
 {
-    return STM32F4_Flash_Verify(\n        (const STM32F4_FlashGeometry_t *)context,\n        address, data, words, mismatches);
+    return STM32F4_Flash_Verify(
+        (const STM32F4_FlashGeometry_t *)context,
+        address, data, words, mismatches);
 }
 
 static const Target_FlashOps_t s_stm32f4_flash_ops =
