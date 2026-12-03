@@ -116,7 +116,7 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
         return Validation_Fail(report, TARGET_VALIDATION_REGISTRY_MISMATCH);
 
     if ((meta->flash_start_address != target->flash_start) ||
-        (meta->flash_size_bytes != target->flash_size) ||
+        (meta->flash_size_bytes > target->flash_size) ||
         (meta->sram_start_address != target->sram_start) ||
         (meta->sram_size_bytes != target->sram_size))
         return Validation_Fail(report, TARGET_VALIDATION_MEMORY_MAP_MISMATCH);
@@ -157,7 +157,7 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
 
         if ((page_erase != 0U) &&
             ((((meta->image_size + meta->erase_unit_bytes - 1U) /
-               meta->erase_unit_bytes) * meta->erase_unit_bytes) > target->flash_size))
+               meta->erase_unit_bytes) * meta->erase_unit_bytes) > meta->flash_size_bytes))
         {
             return Validation_Fail(report, TARGET_VALIDATION_FLASH_GEOMETRY_MISMATCH);
         }
@@ -242,7 +242,8 @@ SWD_Status_t Target_ValidatePackage(const Target_Flash_t *target,
         return SWD_STATUS_INVALID_PARAM;
     }
 
-    if (actual.flash_size_bytes != target->flash_size)
+    if ((actual.flash_size_bytes != meta->flash_size_bytes) ||
+        (actual.flash_size_bytes > target->flash_size))
     {
         if (report != NULL) report->result = TARGET_VALIDATION_FLASH_SIZE_MISMATCH;
         return SWD_STATUS_INVALID_PARAM;

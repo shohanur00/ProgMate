@@ -36,6 +36,7 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     if (status != SWD_STATUS_OK) { return status; }
 
     info->flash_size_bytes = (flash_size_kb & 0xFFFFUL) * 1024UL;
+    (void)STM32G0_Flash_SetSize(info->flash_size_bytes);
     return SWD_STATUS_OK;
 }
 
@@ -97,7 +98,7 @@ const Target_Flash_t STM32G0_FlashTarget =
     .algorithm_id = TARGET_PACKAGE_ALGORITHM_STM32G0,
     .program_unit_bytes = STM32G0_FLASH_PROGRAM_UNIT,
     .flash_start = STM32G0_FLASH_START,
-    .flash_size = STM32G0_FLASH_SIZE_BYTES,
+    .flash_size = STM32G0_FLASH_MAX_SIZE_BYTES,
     .sram_start = STM32G0_SRAM_START,
     .sram_size = STM32G0_SRAM_SIZE_BYTES,
     .erase_unit_bytes = STM32G0_FLASH_ERASE_UNIT,

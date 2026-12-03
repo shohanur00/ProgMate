@@ -47,7 +47,7 @@ All multi-byte integers are little-endian. The C definition is
 | device_id / device_id_mask | u16 x2 | Expected DBGMCU device ID and comparison mask |
 | revision_id / revision_id_mask | u16 x2 | Expected DBGMCU revision ID and comparison mask |
 | flash_start_address | u32 | Target Flash address where image byte 0 is written |
-| flash_size_bytes | u32 | Writable Flash region capacity |
+| flash_size_bytes | u32 | Exact Flash size expected from the connected chip; must not exceed the selected driver maximum |
 | sram_start_address | u32 | Expected SRAM base address |
 | sram_size_bytes | u32 | Expected SRAM capacity |
 | erase_unit_bytes | u32 | Target erase unit; 0 if not specified |

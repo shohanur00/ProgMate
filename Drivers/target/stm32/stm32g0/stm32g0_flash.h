@@ -22,10 +22,11 @@
  *   STM32G0_Flash_Lock();
  *   STM32G0_Flash_Verify(...);
  *
- * Target limits (temporary):
- *   - STM32G030F6 Flash geometry is defined in stm32g0_target.h and exposed
- *     to the generic Program Engine through STM32G0_FlashTarget.
- *   - Any address range outside this Flash is rejected with
+ * Target limits:
+ *   - The driver starts with STM32G0_FLASH_SIZE_BYTES until target identity
+ *     is read, then uses the detected size up to STM32G0_FLASH_MAX_SIZE_BYTES.
+ *   - STM32G0_Flash_SetSize() accepts only non-zero erase-unit multiples.
+ *   - Any address range outside the active Flash size is rejected with
  *     SWD_STATUS_INVALID_PARAM before anything is written.
  *
  * Common status codes (see swd_types.h for the complete list):
@@ -39,6 +40,20 @@
 
 #include <stdint.h>
 #include "../../../swd/swd_types.h"
+
+
+/* --------------------------------------------------------------------------
+ * Runtime geometry
+ * -------------------------------------------------------------------------- */
+
+/**
+ * @brief Set the detected Flash capacity for the connected target.
+ * @param bytes Flash capacity in bytes; must be a non-zero erase-unit multiple
+ *              not greater than STM32G0_FLASH_MAX_SIZE_BYTES.
+ * @retval SWD_STATUS_OK            size accepted
+ * @retval SWD_STATUS_INVALID_PARAM unsupported size; previous size is retained
+ */
+SWD_Status_t STM32G0_Flash_SetSize(uint32_t bytes);
 
 
 /* --------------------------------------------------------------------------

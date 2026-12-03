@@ -23,11 +23,8 @@
 
 #define G0F_FLASH_START         STM32G0_FLASH_START
 
-/*
- * Temporary: STM32G030F6 (32 KB). Later this should come from the target layer
- * (Flash size register at 0x1FFF75E0).
- */
-#define G0F_FLASH_MAX           STM32G0_FLASH_SIZE_BYTES
+/* Runtime Flash capacity reported by the connected target. */
+static uint32_t s_flash_size = STM32G0_FLASH_SIZE_BYTES;
 
 /* Flash controller registers */
 #define G0F_REG_BASE            0x40022000UL
@@ -74,6 +71,20 @@
  * Private helpers
  * -------------------------------------------------------------------------- */
 
+SWD_Status_t STM32G0_Flash_SetSize(uint32_t bytes)
+{
+    if ((bytes == 0U) ||
+        (bytes > STM32G0_FLASH_MAX_SIZE_BYTES) ||
+        ((bytes % STM32G0_FLASH_ERASE_UNIT) != 0U))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    s_flash_size = bytes;
+    return SWD_STATUS_OK;
+}
+
+
 /* True if [address, address + words * 4) is word-aligned and inside the Flash. */
 static bool Flash_RangeValid(uint32_t address, uint32_t words)
 {
@@ -83,9 +94,9 @@ static bool Flash_RangeValid(uint32_t address, uint32_t words)
     if (address < G0F_FLASH_START)      { return false; }
 
     offset = address - G0F_FLASH_START;
-    if (offset > G0F_FLASH_MAX)         { return false; }
+    if (offset > s_flash_size)         { return false; }
 
-    return (words <= ((G0F_FLASH_MAX - offset) / 4UL));
+    return (words <= ((s_flash_size - offset) / 4UL));
 }
 
 
@@ -232,7 +243,7 @@ SWD_Status_t STM32G0_Flash_EraseRange(uint32_t address, uint32_t size)
     }
 
     offset = address - G0F_FLASH_START;
-    if ((offset >= G0F_FLASH_MAX) || (size > (G0F_FLASH_MAX - offset)))
+    if ((offset >= s_flash_size) || (size > (s_flash_size - offset)))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
