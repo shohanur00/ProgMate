@@ -8,6 +8,9 @@ typedef struct
     uint32_t dp_idcode;
     uint32_t cpuid;
     uint32_t dbg_idcode;
+    /* Vendor-normalized identity fields; interpretation belongs to the driver. */
+    uint32_t device_id;
+    uint32_t revision_id;
     uint32_t flash_size_bytes;
     uint32_t sram_start_address;
     uint32_t sram_size_bytes;
