@@ -221,7 +221,7 @@ SWD_Status_t STM32G0_Flash_MassErase(void)
     status = SWD_Mem_Write32(G0F_REG_CR, G0F_CR_MER1 | G0F_CR_STRT);
     if (status == SWD_STATUS_OK)
     {
-        status = Flash_WaitIdle(&sr, G0F_PROGRAM_TIMEOUT_MS);
+        status = Flash_WaitIdle(&sr, G0F_ERASE_TIMEOUT_MS);
     }
 
     if (status != SWD_STATUS_OK) { return status; }
