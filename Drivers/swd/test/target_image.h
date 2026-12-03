@@ -10,5 +10,6 @@
 
 extern const uint32_t g_target_image[G_TARGET_IMAGE_WORDS];
 extern const Target_ImagePackage_t g_target_package;
+extern const Target_ImagePackage_t g_target_package_f4;
 
 #endif /* TARGET_IMAGE_H */

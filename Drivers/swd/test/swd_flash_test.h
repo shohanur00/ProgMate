@@ -32,6 +32,9 @@ void SWD_FlashTestAll(void);
 
 void SWD_FlashTestImage(void);
 
+/* DESTRUCTIVE F401RCT6 mass-erase/program/verify test; leaves target halted. */
+void SWD_FlashTestImageF4(void);
+
 #ifdef __cplusplus
 }
 #endif

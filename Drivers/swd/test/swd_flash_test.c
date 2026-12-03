@@ -7,6 +7,7 @@
 #include "../mem/swd_mem.h"
 #include "../../target/stm32/stm32g0/stm32g0_flash.h"
 #include "../../target/stm32/stm32g0/stm32g0_target.h"
+#include "../../target/stm32/stm32f4/stm32f4_target.h"
 #include "../program/swd_program.h"
 #include "../../target/cortex_m/cortex_m_core.h"
 #include "../../target/target_validation.h"
@@ -586,4 +587,55 @@ void SWD_FlashTestImage(void)
     (void)Expect("release and reset target", SWD_Program_RunTarget(), SWD_STATUS_OK);
 
     Summary();
+}
+
+/* DESTRUCTIVE: F401RCT6 mass erase, program and verify. Never boots the test payload. */
+void SWD_FlashTestImageF4(void)
+{
+    static uint32_t s_runs = 0U;
+    SWD_Status_t status;
+    uint32_t mismatches = 0xFFFFFFFFUL;
+    uint32_t t0;
+    uint32_t t1;
+    Target_ValidationReport_t validation;
+
+    if (s_runs >= SWD_FLASH_TEST_MAX_RUNS) return;
+    s_runs++;
+
+    LOG_INFO(LOG_MODULE_SWD,
+             "STM32F401RCT6 PACKAGE: mass erase + program %d bytes (%d words), DESTRUCTIVE",
+             (int)G_TARGET_IMAGE_BYTES, (int)G_TARGET_IMAGE_WORDS);
+    LOG_WARN(LOG_MODULE_SWD,
+             "F4 test payload is G0 firmware data; target will remain halted and will NOT be reset/run");
+
+    ResetCounters();
+    if (!Attach()) return;
+
+    Progress_Start(s_stages, 3U, ProgressSink_Serial, NULL);
+    t0 = Ticks();
+
+    status = SWD_Program_PackageWithProgress(&STM32F4_FlashTarget,
+                                              &g_target_package_f4,
+                                              &mismatches,
+                                              OnProgramProgress, NULL,
+                                              &validation);
+
+    t1 = Ticks();
+    LOG_INFO(LOG_MODULE_SWD,
+             "F4 PACKAGE VALIDATION: %s, SWD=%s, DPIDR=0x%X, CPUID=0x%X, DBGMCU_IDCODE=0x%X, Flash=%d bytes",
+             Target_ValidationResultName(validation.result), StatusName(validation.swd_status),
+             (unsigned int)validation.actual.dp_idcode,
+             (unsigned int)validation.actual.cpuid,
+             (unsigned int)validation.actual.dbg_idcode,
+             (unsigned int)validation.actual.flash_size_bytes);
+
+    if (status == SWD_STATUS_OK) Progress_Finish();
+    if (!Expect("F4 package (mass erase, program, verify)", status, SWD_STATUS_OK)) return;
+
+    LOG_INFO(LOG_MODULE_SWD, "F4 PACKAGE: mismatches = %d, took %d ticks",
+             (int)mismatches, (int)(t1 - t0));
+    Check("F4 package verify: 0 mismatches", mismatches == 0U);
+    Summary();
+
+    /* Intentionally do not call SWD_Program_RunTarget(): payload is not F401 firmware. */
 }

@@ -46,10 +46,12 @@
 /* ProgMate-internal vendor/family registry identifiers. */
 #define TARGET_PACKAGE_VENDOR_STMICROELECTRONICS (0x0001U)
 #define TARGET_PACKAGE_FAMILY_STM32G0             (0x0001U)
+#define TARGET_PACKAGE_FAMILY_STM32F4             (0x0002U)
 
 /* ProgMate-internal algorithm identifiers. */
 #define TARGET_PACKAGE_ALGORITHM_NONE      (0U)
 #define TARGET_PACKAGE_ALGORITHM_STM32G0   (1U)
+#define TARGET_PACKAGE_ALGORITHM_STM32F4   (2U)
 
 /* Required target capabilities (package requirements, not runtime results). */
 #define TARGET_CAP_SWD             (1UL << 0)

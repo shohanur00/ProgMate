@@ -44,7 +44,7 @@ void Firmware_Setup(void)
     TimeCore_StartTimer(Target_Reset_timer);
 
     CortexM_RequestSystemReset();
-    SWD_FlashTestImage();  // Tests validated package + generic PAGE ERASE flow.
+    SWD_FlashTestImageF4();  // STM32F401RCT6 mass erase + program + verify test.
 
 }
 

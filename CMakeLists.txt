@@ -267,10 +267,13 @@ else()
     Drivers/swd/mem/swd_mem.c
     Drivers/target/stm32/stm32g0/stm32g0_flash.c
     Drivers/target/stm32/stm32g0/stm32g0_target.c
+    Drivers/target/stm32/stm32f4/stm32f4_flash.c
+    Drivers/target/stm32/stm32f4/stm32f4_target.c
     Drivers/target/target_validation.c
     Drivers/swd/test/swd_flash_test.c
     Drivers/swd/program/swd_program.c
     Drivers/swd/test/target_image.c
+    Drivers/swd/test/target_image_f4.c
     Drivers/swd/test/swd_program_test.c
     Services/progress/progress.c
     Services/progress/progress_serial.c
