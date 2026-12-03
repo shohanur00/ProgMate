@@ -1,41 +1,137 @@
 #include <stddef.h>
+#include <stdint.h>
+
 #include "stm32f4_target.h"
 #include "stm32f4_flash.h"
 #include "../../../swd/swd.h"
 #include "../../../swd/mem/swd_mem.h"
 
-#define STM32F4_DBGMCU_IDCODE_ADDRESS 0xE0042000UL
+#define STM32F4_DBGMCU_IDCODE_ADDRESS  0xE0042000UL
 #define STM32F4_FLASH_SIZE_WORD_ADDRESS 0x1FFF7A20UL
-#define CORTEX_M_CPUID_ADDRESS 0xE000ED00UL
+#define CORTEX_M_CPUID_ADDRESS         0xE000ED00UL
 
-/* F401-specific layout; the erase algorithm itself is geometry-independent. */
-static const STM32F4_FlashSector_t s_f401_sectors[] =
+#define STM32F4_DEVICE_ID_MASK          0x0FFFUL
+#define STM32F4_DEVICE_ID_F405_F407    0x0413UL
+#define STM32F4_DEVICE_ID_F446         0x0421UL
+#define STM32F4_DEVICE_ID_F401         0x0423UL
+#define STM32F4_DEVICE_ID_F411         0x0431UL
+#define STM32F4_DEVICE_ID_F412         0x0441UL
+
+#define STM32F4_FLASH_128KB            (128UL * 1024UL)
+#define STM32F4_FLASH_256KB            (256UL * 1024UL)
+#define STM32F4_FLASH_384KB            (384UL * 1024UL)
+#define STM32F4_FLASH_512KB            (512UL * 1024UL)
+#define STM32F4_FLASH_1MB              (1024UL * 1024UL)
+
+/*
+ * Common single-bank STM32F4 sector layout used by Groups A and B:
+ * 4 x 16 KB, 1 x 64 KB, followed by 128 KB sectors.
+ * The runtime Flash capacity determines how many entries are active.
+ */
+static const STM32F4_FlashSector_t s_stm32f4_sectors[] =
 {
-    {0x08000000UL, 16UL * 1024UL, 0U},
-    {0x08004000UL, 16UL * 1024UL, 1U},
-    {0x08008000UL, 16UL * 1024UL, 2U},
-    {0x0800C000UL, 16UL * 1024UL, 3U},
-    {0x08010000UL, 64UL * 1024UL, 4U},
-    {0x08020000UL, 128UL * 1024UL, 5U}
+    {0x08000000UL,  16UL * 1024UL,  0U},
+    {0x08004000UL,  16UL * 1024UL,  1U},
+    {0x08008000UL,  16UL * 1024UL,  2U},
+    {0x0800C000UL,  16UL * 1024UL,  3U},
+    {0x08010000UL,  64UL * 1024UL,  4U},
+    {0x08020000UL, 128UL * 1024UL,  5U},
+    {0x08040000UL, 128UL * 1024UL,  6U},
+    {0x08060000UL, 128UL * 1024UL,  7U},
+    {0x08080000UL, 128UL * 1024UL,  8U},
+    {0x080A0000UL, 128UL * 1024UL,  9U},
+    {0x080C0000UL, 128UL * 1024UL, 10U},
+    {0x080E0000UL, 128UL * 1024UL, 11U}
 };
 
-static const STM32F4_FlashGeometry_t s_f401_geometry =
+/*
+ * Mutable runtime geometry: read_identity() selects the supported device
+ * and sets the actual Flash capacity and active sector count before any
+ * erase/program operation can run.
+ */
+static STM32F4_FlashGeometry_t s_stm32f4_geometry =
 {
     .flash_start = STM32F4_FLASH_START,
-    .flash_size = STM32F4_FLASH_SIZE_BYTES,
-    .sectors = s_f401_sectors,
-    .sector_count = sizeof(s_f401_sectors) / sizeof(s_f401_sectors[0])
+    .flash_size = 0U,
+    .sectors = s_stm32f4_sectors,
+    .sector_count = 0U
 };
+
+static uint32_t Target_GetMaximumFlashSize(uint32_t device_id)
+{
+    switch (device_id)
+    {
+        /* Group A: F401, F411 and F446 share the same sector pattern. */
+        case STM32F4_DEVICE_ID_F401:
+        case STM32F4_DEVICE_ID_F411:
+        case STM32F4_DEVICE_ID_F446:
+            return STM32F4_FLASH_512KB;
+
+        /* Group B: F405/F407 and F412 use the same extended pattern. */
+        case STM32F4_DEVICE_ID_F405_F407:
+        case STM32F4_DEVICE_ID_F412:
+            return STM32F4_FLASH_1MB;
+
+        default:
+            return 0U;
+    }
+}
+
+static bool Target_IsFlashSizeSupported(uint32_t device_id, uint32_t size_bytes)
+{
+    switch (device_id)
+    {
+        case STM32F4_DEVICE_ID_F401:
+            return (size_bytes == STM32F4_FLASH_128KB) ||
+                   (size_bytes == STM32F4_FLASH_256KB) ||
+                   (size_bytes == STM32F4_FLASH_384KB) ||
+                   (size_bytes == STM32F4_FLASH_512KB);
+
+        case STM32F4_DEVICE_ID_F411:
+        case STM32F4_DEVICE_ID_F446:
+            return (size_bytes == STM32F4_FLASH_256KB) ||
+                   (size_bytes == STM32F4_FLASH_512KB);
+
+        case STM32F4_DEVICE_ID_F405_F407:
+        case STM32F4_DEVICE_ID_F412:
+            return (size_bytes == STM32F4_FLASH_512KB) ||
+                   (size_bytes == STM32F4_FLASH_1MB);
+
+        default:
+            return false;
+    }
+}
+
+static uint32_t Target_GetSectorCount(uint32_t flash_size_bytes)
+{
+    switch (flash_size_bytes)
+    {
+        case STM32F4_FLASH_128KB: return 5U;
+        case STM32F4_FLASH_256KB: return 6U;
+        case STM32F4_FLASH_384KB: return 7U;
+        case STM32F4_FLASH_512KB: return 8U;
+        case STM32F4_FLASH_1MB:   return 12U;
+        default:                 return 0U;
+    }
+}
 
 static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *info)
 {
     SWD_Status_t status;
     uint32_t flash_size_word = 0U;
     uint32_t flash_size_kb;
-    const STM32F4_FlashGeometry_t *geometry =
-        (const STM32F4_FlashGeometry_t *)context;
+    uint32_t device_id;
+    uint32_t maximum_flash_size;
+    uint32_t sector_count;
+    STM32F4_FlashGeometry_t *geometry =
+        (STM32F4_FlashGeometry_t *)context;
 
-    if ((info == NULL) || (geometry == NULL)) return SWD_STATUS_INVALID_PARAM;
+    if ((info == NULL) || (geometry == NULL))
+        return SWD_STATUS_INVALID_PARAM;
+
+    /* Invalidate the previous runtime selection before probing a new target. */
+    geometry->flash_size = 0U;
+    geometry->sector_count = 0U;
 
     info->dp_idcode = 0U;
     info->cpuid = 0U;
@@ -51,9 +147,14 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     status = SWD_Mem_Read32(STM32F4_DBGMCU_IDCODE_ADDRESS, &info->dbg_idcode);
     if (status != SWD_STATUS_OK) return status;
 
+    device_id = info->dbg_idcode & STM32F4_DEVICE_ID_MASK;
+    maximum_flash_size = Target_GetMaximumFlashSize(device_id);
+    if (maximum_flash_size == 0U)
+        return SWD_STATUS_INVALID_PARAM;
+
     /*
-     * F401 Flash-size register is a 16-bit value at 0x1FFF7A22.
-     * Read the aligned containing word and extract its upper half-word.
+     * The 16-bit Flash-size register is at 0x1FFF7A22.
+     * Read its aligned word and extract the upper half-word.
      */
     status = SWD_Mem_Read32(STM32F4_FLASH_SIZE_WORD_ADDRESS, &flash_size_word);
     if (status != SWD_STATUS_OK) return status;
@@ -61,9 +162,24 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     flash_size_kb = (flash_size_word >> 16U) & 0xFFFFUL;
     info->flash_size_bytes = flash_size_kb * 1024UL;
 
-    if ((info->flash_size_bytes == 0U) ||
-        (info->flash_size_bytes > geometry->flash_size))
+    if ((info->flash_size_bytes > maximum_flash_size) ||
+        !Target_IsFlashSizeSupported(device_id, info->flash_size_bytes))
+    {
+        info->flash_size_bytes = 0U;
         return SWD_STATUS_INVALID_PARAM;
+    }
+
+    sector_count = Target_GetSectorCount(info->flash_size_bytes);
+    if ((sector_count == 0U) ||
+        (sector_count > (uint32_t)(sizeof(s_stm32f4_sectors) /
+                                   sizeof(s_stm32f4_sectors[0]))))
+    {
+        info->flash_size_bytes = 0U;
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    geometry->flash_size = info->flash_size_bytes;
+    geometry->sector_count = sector_count;
 
     return SWD_STATUS_OK;
 }
@@ -136,5 +252,5 @@ const Target_Flash_t STM32F4_FlashTarget =
                     TARGET_CAP_READ_MEMORY | TARGET_CAP_WRITE_MEMORY |
                     TARGET_CAP_VERIFY,
     .ops = &s_stm32f4_flash_ops,
-    .context = (void *)&s_f401_geometry
+    .context = &s_stm32f4_geometry
 };
