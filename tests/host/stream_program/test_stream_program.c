@@ -95,13 +95,14 @@ static SWD_Status_t Fake_Verify(void *context, uint32_t address,
                                 uint32_t *mismatches)
 {
     FakeTargetContext_t *target = (FakeTargetContext_t *)context;
-    const uint32_t *actual =
-        (const uint32_t *)&target->flash[address - 0x08000000UL];
+    uint32_t offset = address - 0x08000000UL;
     uint32_t i;
     *mismatches = 0U;
     for (i = 0U; i < words; i++)
     {
-        if (actual[i] != data[i]) (*mismatches)++;
+        if (memcmp(&target->flash[offset + (i * sizeof(uint32_t))],
+                   &data[i], sizeof(uint32_t)) != 0)
+            (*mismatches)++;
     }
     return SWD_STATUS_OK;
 }
@@ -247,6 +248,28 @@ static void Test_ProgramReadFailureLocksFlash(void)
     assert(report.image_offset_bytes == 0U);
 }
 
+
+static void Test_VerifyReadFailureReturnsSourceError(void)
+{
+    uint8_t image[IMAGE_BYTES];
+    /* 4 CRC reads + 4 program reads; fail on the first verify read. */
+    SourceContext_t source = {image, 0U, 9U};
+    Target_PackageHeader_t metadata;
+    SWD_Program_Report_t report;
+    uint32_t mismatches;
+    memset(image, 0x69, sizeof(image));
+    BuildMetadata(&metadata, image, sizeof(image));
+    ResetTarget();
+
+    assert(RunCase(&source, &metadata, &report, &mismatches) == SWD_STATUS_SOURCE_ERROR);
+    assert(s_target_context.erase_count == 1U);
+    assert(s_target_context.program_count == 4U);
+    assert(s_target_context.lock_count == 1U);
+    assert(report.phase == SWD_PROGRAM_PHASE_VERIFY);
+    assert(report.image_offset_bytes == 0U);
+    assert(report.source_status == STORAGE_STATUS_IO_ERROR);
+}
+
 static void Test_StreamingSuccess(void)
 {
     uint8_t image[IMAGE_BYTES];
@@ -270,6 +293,7 @@ int main(void)
     Test_CrcMismatchDoesNotErase();
     Test_PrescanReadFailureDoesNotErase();
     Test_ProgramReadFailureLocksFlash();
+    Test_VerifyReadFailureReturnsSourceError();
     Test_StreamingSuccess();
     puts("streaming program host tests: PASS");
     return 0;
