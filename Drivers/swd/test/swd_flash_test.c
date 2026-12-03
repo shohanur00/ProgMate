@@ -506,7 +506,7 @@ void SWD_FlashTestImage(void)
     Summary();
 }
 
-/* DESTRUCTIVE: F401RCT6 mass erase, program, verify and run the PC13 blink firmware. */
+/* DESTRUCTIVE: F401RCT6 sector erase, program, verify and run the PC13 blink firmware. */
 void SWD_FlashTestImageF4(void)
 {
     static uint32_t s_runs = 0U;
@@ -520,7 +520,7 @@ void SWD_FlashTestImageF4(void)
     s_runs++;
 
     LOG_INFO(LOG_MODULE_SWD,
-             "STM32F401RCT6 PACKAGE: mass erase + program %d bytes (%d words), DESTRUCTIVE",
+             "STM32F401RCT6 PACKAGE: sector erase + program %d bytes (%d words), DESTRUCTIVE",
              (int)g_target_package_f4.metadata.image_size,
              (int)(g_target_package_f4.metadata.image_size / sizeof(uint32_t)));
     LOG_INFO(LOG_MODULE_SWD,
@@ -547,7 +547,7 @@ void SWD_FlashTestImageF4(void)
              (unsigned int)validation.actual.flash_size_bytes);
 
     if (status == SWD_STATUS_OK) Progress_Finish();
-    if (!Expect("F4 package (mass erase, program, verify)", status, SWD_STATUS_OK)) return;
+    if (!Expect("F4 package (sector erase, program, verify)", status, SWD_STATUS_OK)) return;
 
     LOG_INFO(LOG_MODULE_SWD, "F4 PACKAGE: mismatches = %d, took %d ticks",
              (int)mismatches, (int)(t1 - t0));

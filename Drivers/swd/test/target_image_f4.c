@@ -48,11 +48,11 @@ const Target_ImagePackage_t g_target_package_f4 =
         .sram_start_address = STM32F4_SRAM_START,
         .sram_size_bytes = STM32F4_SRAM_SIZE_BYTES,
         .erase_unit_bytes = STM32F4_FLASH_MIN_SECTOR_BYTES,
-        .required_capabilities = TARGET_CAP_SWD | TARGET_CAP_MASS_ERASE |
+        .required_capabilities = TARGET_CAP_SWD | TARGET_CAP_PAGE_ERASE |
                                  TARGET_CAP_READ_MEMORY | TARGET_CAP_WRITE_MEMORY |
                                  TARGET_CAP_VERIFY,
         .program_unit_bytes = STM32F4_FLASH_PROGRAM_UNIT,
-        .package_flags = TARGET_PACKAGE_FLAG_VERIFY | TARGET_PACKAGE_FLAG_MASS_ERASE |
+        .package_flags = TARGET_PACKAGE_FLAG_VERIFY | TARGET_PACKAGE_FLAG_PAGE_ERASE |
                          TARGET_PACKAGE_FLAG_RAW_BINARY,
         .firmware_version_major = 1U,
         .firmware_version_minor = 0U,

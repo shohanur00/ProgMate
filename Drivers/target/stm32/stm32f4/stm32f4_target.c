@@ -63,11 +63,11 @@ static SWD_Status_t Target_Erase(void *context, Target_FlashEraseMode_t mode,
                                  uint32_t address, uint32_t size)
 {
     (void)context;
-    (void)address;
-    (void)size;
-
-    if (mode != TARGET_FLASH_ERASE_MASS) return SWD_STATUS_INVALID_PARAM;
-    return STM32F4_Flash_MassErase();
+    if (mode == TARGET_FLASH_ERASE_MASS)
+        return STM32F4_Flash_MassErase();
+    if (mode == TARGET_FLASH_ERASE_RANGE)
+        return STM32F4_Flash_EraseRange(address, size);
+    return SWD_STATUS_INVALID_PARAM;
 }
 static SWD_Status_t Target_Program(void *context, uint32_t address,
                                    const uint32_t *data, uint32_t words)
@@ -104,7 +104,7 @@ const Target_Flash_t STM32F4_FlashTarget =
     .sram_start = STM32F4_SRAM_START,
     .sram_size = STM32F4_SRAM_SIZE_BYTES,
     .erase_unit_bytes = STM32F4_FLASH_MIN_SECTOR_BYTES,
-    .capabilities = TARGET_CAP_SWD | TARGET_CAP_MASS_ERASE |
+    .capabilities = TARGET_CAP_SWD | TARGET_CAP_MASS_ERASE | TARGET_CAP_PAGE_ERASE |
                     TARGET_CAP_READ_MEMORY | TARGET_CAP_WRITE_MEMORY |
                     TARGET_CAP_VERIFY,
     .ops = &s_stm32f4_flash_ops,
