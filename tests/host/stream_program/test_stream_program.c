@@ -200,7 +200,7 @@ static SWD_Status_t RunCase(SourceContext_t *source,
 static void Test_CrcMismatchDoesNotErase(void)
 {
     uint8_t image[IMAGE_BYTES];
-    SourceContext_t source = {image, 0U, 0U};
+    SourceContext_t source = {image, 0U, 0U, 0U};
     Target_PackageHeader_t metadata;
     SWD_Program_Report_t report;
     uint32_t mismatches;
@@ -300,7 +300,7 @@ static void Test_SourceMutationDuringProgramIsDetected(void)
 static void Test_StreamingSuccess(void)
 {
     uint8_t image[IMAGE_BYTES];
-    SourceContext_t source = {image, 0U, 0U, 0U};
+    SourceContext_t source = {image, 0U, 0U};
     Target_PackageHeader_t metadata;
     SWD_Program_Report_t report;
     uint32_t mismatches;
