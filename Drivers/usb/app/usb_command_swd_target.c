@@ -61,7 +61,7 @@ USB_CommandStatus_t USB_CommandSwdTargetInfo_Provide(
 
     (void)memset(&runtime, 0, sizeof(runtime));
     status = target->ops->read_identity(target->context, &runtime);
-    if (status != SWD_STATUS_OK)
+    if ((status != SWD_STATUS_OK) || (runtime.dp_idcode != dpidr))
         return USB_COMMAND_STATUS_OPERATION_FAILED;
 
     info->vendor_id = target->vendor_id;
