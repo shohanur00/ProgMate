@@ -488,13 +488,19 @@ static USB_Status_t USB_Control_HandleStandard(USB_Device_t *device)
                             device->control_configuration);
                     }
 
-                    device->control_pending_configuration = 0U;
-                    device->control_stage = USB_CONTROL_STAGE_IDLE;
-
                     if (rollback_status != USB_STATUS_OK)
                     {
+                        /*
+                         * Keep the prepared configuration transaction alive.
+                         * A later SETUP/reset can retry rollback through
+                         * USB_Control_Abort() instead of losing ownership of
+                         * resources that were not successfully restored.
+                         */
                         return USB_STATUS_ERROR;
                     }
+
+                    device->control_pending_configuration = 0U;
+                    device->control_stage = USB_CONTROL_STAGE_IDLE;
                 }
                 return status;
             }
