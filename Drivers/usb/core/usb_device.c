@@ -210,6 +210,17 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
     }
 
     /*
+     * Stop() disconnects the bus before releasing transfers and endpoints.
+     * Do not process queued IRQ events while teardown is pending: they must
+     * not reach EP0 state machines or class callbacks after disconnect.
+     * Stop() itself retries cancellation and cleanup as needed.
+     */
+    if (device->stop_pending != 0U)
+    {
+        return USB_STATUS_BUSY;
+    }
+
+    /*
      * If a previous physical bus reset could not finish cancellation or
      * endpoint reinitialization, retry that recovery before processing any
      * subsequent bus event. The saved speed is the speed reported by reset.
