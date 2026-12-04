@@ -37,8 +37,11 @@ void Firmware_Setup(void)
 
     Version_LOG();
 
-    usb_device_ready = (USB_DeviceApp_Init() == USB_STATUS_OK) ? 1U : 0U;
-
+    /*
+     * Keep the USB pull-up disconnected while startup SWD operations run.
+     * The host must not begin enumeration until firmware setup has finished
+     * its blocking target-programming work and can service USB promptly.
+     */
     LED_timer = TimeCore_CreateTimer(200);
     Target_Reset_timer = TimeCore_CreateTimer(15000);
 
@@ -50,6 +53,9 @@ void Firmware_Setup(void)
     CortexM_RequestSystemReset();
     SWD_TestProgramImage();  // STM32G030F6P6 package-based program + verify test.
     // SWD_FlashTestImageF4();  // STM32F401RCT6 package-based program + verify test./
+
+    /* Connect USB only after all blocking startup work is complete. */
+    usb_device_ready = (USB_DeviceApp_Init() == USB_STATUS_OK) ? 1U : 0U;
  
 }
 
