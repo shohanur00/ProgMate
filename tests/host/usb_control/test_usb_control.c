@@ -42,6 +42,7 @@ typedef struct
     uint8_t hal_deinit_count;
     uint8_t class_init_count;
     uint8_t class_deinit_count;
+    uint8_t class_event_count;
     uint8_t fail_disconnect_enabled;
 } MockUsb_t;
 
@@ -292,8 +293,9 @@ static void Mock_ClassDeinit(void *context)
 
 static USB_Status_t Mock_ClassEvent(void *context, const USB_Event_t *event)
 {
-    (void)context;
+    MockUsb_t *mock = (MockUsb_t *)context;
     (void)event;
+    mock->class_event_count++;
     return USB_STATUS_OK;
 }
 
@@ -1098,6 +1100,47 @@ static void TestIndependentDeviceInstances(void)
     assert(device_b.address == 9U);
 }
 
+static void TestClosedEndpointCompletionIsIgnored(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+    uint8_t buffer[8] = {0U};
+    uint8_t events_before;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.class_driver = &g_mock_class;
+    config.class_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_OK);
+    assert(USB_Endpoint_Close(&device, 0x01U) == USB_STATUS_OK);
+
+    events_before = mock.class_event_count;
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_DATA_OUT;
+    event.endpoint_address = 0x01U;
+    event.data_length = sizeof(buffer);
+
+    /* A late completion for a closed endpoint must not reach the class. */
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(mock.class_event_count == events_before);
+
+    /* An open endpoint completion remains visible to the class driver. */
+    assert(USB_Endpoint_Open(&device, 0x81U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+    event.type = USB_EVENT_DATA_IN;
+    event.endpoint_address = 0x81U;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(mock.class_event_count == (uint8_t)(events_before + 1U));
+}
+
 static void TestEndpointTransferRespectsHaltAndSuspend(void)
 {
     MockUsb_t mock = {0};
@@ -1295,6 +1338,7 @@ int main(void)
     TestBusResetClearsDeviceAndEndpointState();
     TestIndependentDeviceInstances();
     TestEndpointTransferRespectsHaltAndSuspend();
+    TestClosedEndpointCompletionIsIgnored();
     TestDeviceStopCleansUpEndpointsAndDrivers();
     TestDeviceStopRetriesAfterTransferCancelFailure();
     TestDeviceStopRetriesAfterEndpointCloseFailure();
