@@ -843,6 +843,112 @@ static void TestBusResetCancelsPendingOutTransfer(void)
     assert(device.state == USB_DEVICE_STATE_DEFAULT);
 }
 
+static void TestBusResetRetriesPendingOutCancellation(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.control_out_prepare = Mock_ControlOutPrepare;
+    config.control_out_complete = Mock_ControlOutComplete;
+    config.control_out_context = &mock;
+    config.control_out_cancel = Mock_ControlOutCancel;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    SendSetup(&device, 0x00U, 0x05U, 9U, 0U, 0U);
+    SendInComplete(&device);
+    SendSetup(&device, 0x40U, 0x65U, 0U, 0U, 8U);
+    assert(device.control_out_buffer == mock.out_data);
+
+    device.remote_wakeup_enabled = 1U;
+    mock.fail_cancel_enabled = 1U;
+    mock.fail_cancel_endpoint = 0x00U;
+
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_BUS_RESET;
+    event.speed = USB_SPEED_FULL;
+
+    /* Logical USB state resets immediately, but the DMA buffer stays owned. */
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
+    assert(device.state == USB_DEVICE_STATE_DEFAULT);
+    assert(device.speed == USB_SPEED_FULL);
+    assert(device.address == 0U);
+    assert(device.remote_wakeup_enabled == 0U);
+    assert(device.control_out_buffer == mock.out_data);
+    assert(device.control_stage == 3U); /* DATA_OUT is retained for retry. */
+    assert(device.bus_reset_pending != 0U);
+
+    /*
+     * The next SETUP first retries reset recovery, then is handled normally.
+     * The application buffer is released only after EP0 cancellation succeeds.
+     */
+    SendSetup(&device, 0x80U, 0x06U, 0x0100U, 0U, 18U);
+    assert(device.bus_reset_pending == 0U);
+    assert(device.control_out_buffer == NULL);
+    assert(mock.out_cancel_count == 1U);
+    assert(device.control_stage == 1U); /* Device descriptor DATA_IN. */
+    assert(CountOpenEndpoints(&device) == 2U);
+}
+
+static void TestBusResetRetriesConfigurationRollback(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.get_descriptor = Mock_GetConfigurationDescriptor;
+    config.configuration_count = 1U;
+    config.set_configuration = Mock_SetConfiguration;
+    config.configuration_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    SendSetup(&device, 0x00U, 0x05U, 7U, 0U, 0U);
+    SendInComplete(&device);
+    SendSetup(&device, 0x00U, 0x09U, 5U, 0U, 0U);
+    assert(device.control_stage == 7U);
+    assert(device.control_pending_configuration == 5U);
+
+    mock.fail_configuration_enabled = 1U;
+    mock.fail_configuration_value = 0U;
+
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_BUS_RESET;
+    event.speed = USB_SPEED_FULL;
+
+    /*
+     * Reset must roll back to configuration zero, not the old configured
+     * value. A failed rollback leaves the transaction intact for retry.
+     */
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
+    assert(device.state == USB_DEVICE_STATE_DEFAULT);
+    assert(device.address == 0U);
+    assert(device.control_configuration == 0U);
+    assert(device.control_pending_configuration == 5U);
+    assert(device.control_stage == 7U);
+    assert(device.bus_reset_pending != 0U);
+    assert(mock.last_configuration == 0U);
+
+    /* Retry recovery on the next reset event. */
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(device.state == USB_DEVICE_STATE_DEFAULT);
+    assert(device.address == 0U);
+    assert(device.control_configuration == 0U);
+    assert(device.control_pending_configuration == 0U);
+    assert(device.control_stage == 0U);
+    assert(device.bus_reset_pending == 0U);
+    assert(mock.configuration_count == 3U);
+    assert(mock.last_configuration == 0U);
+    assert(CountOpenEndpoints(&device) == 2U);
+}
+
 static void TestControlErrorAbortsAndStalls(void)
 {
     MockUsb_t mock = {0};
@@ -1084,6 +1190,8 @@ int main(void)
     TestNewSetupCancelsPendingOutTransfer();
     TestPendingOutCancellationFailureCanBeRetried();
     TestBusResetCancelsPendingOutTransfer();
+    TestBusResetRetriesPendingOutCancellation();
+    TestBusResetRetriesConfigurationRollback();
     TestControlErrorAbortsAndStalls();
     TestBusResetClearsDeviceAndEndpointState();
     TestIndependentDeviceInstances();
