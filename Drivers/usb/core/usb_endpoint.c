@@ -136,9 +136,21 @@ USB_Status_t USB_Endpoint_Transfer(USB_Device_t *device,
         return USB_STATUS_INVALID_PARAM;
     }
 
-    if (USB_EP_Find(device, endpoint_address) == NULL)
+    USB_Endpoint_t *endpoint = USB_EP_Find(device, endpoint_address);
+
+    if (endpoint == NULL)
     {
         return USB_STATUS_INVALID_PARAM;
+    }
+
+    /*
+     * A suspended bus cannot make forward progress, and a halted endpoint
+     * must remain quiescent until CLEAR_FEATURE successfully clears the halt.
+     */
+    if ((device->state == USB_DEVICE_STATE_SUSPENDED) ||
+        (endpoint->halted != 0U))
+    {
+        return USB_STATUS_BUSY;
     }
 
     return device->config.hal->transfer_submit(
