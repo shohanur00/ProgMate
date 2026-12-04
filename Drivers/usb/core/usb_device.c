@@ -10,7 +10,10 @@
 
 static uint8_t USB_Device_ConfigValid(const USB_DeviceConfig_t *config)
 {
-    if ((config == NULL) || (config->hal == NULL))
+    if ((config == NULL) || (config->hal == NULL) ||
+        (config->configuration_count > USB_DEVICE_MAX_CONFIGURATIONS) ||
+        ((config->configuration_count != 0U) &&
+         (config->get_descriptor == NULL)))
     {
         return 0U;
     }
