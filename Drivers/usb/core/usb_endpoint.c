@@ -144,6 +144,16 @@ USB_Status_t USB_Endpoint_Transfer(USB_Device_t *device,
         return USB_STATUS_INVALID_PARAM;
     }
 
+    /*
+     * A physical bus reset invalidates the controller's endpoint state.
+     * Until reset recovery has cancelled old transfers and rebuilt EP0,
+     * reject new submissions against the retained software endpoint table.
+     */
+    if (device->bus_reset_pending != 0U)
+    {
+        return USB_STATUS_BUSY;
+    }
+
     USB_Endpoint_t *endpoint = USB_EP_Find(device, endpoint_address);
 
     if (endpoint == NULL)
