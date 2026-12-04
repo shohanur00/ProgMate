@@ -940,6 +940,14 @@ static void TestBusResetCancelsPendingNonControlTransfers(void)
            device.endpoints[1].address == 0x01U);
 
     /*
+     * The controller's endpoint state is not usable while reset recovery is
+     * pending, even though the software endpoint record is retained.
+     */
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_BUSY);
+    assert(mock.transfer_count == 1U);
+
+    /*
      * A subsequent event retries reset recovery. The non-control transfer is
      * cancelled before its endpoint record is discarded and EP0 is reopened.
      */
