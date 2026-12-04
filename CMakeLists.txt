@@ -156,6 +156,9 @@ target_sources(${PROJECT_NAME} PRIVATE
     Drivers/gpio/gpio.c
     Drivers/gpio/gpio_hal.c
 
+    # USB Device Core
+    Drivers/usb/core/usb_device.c
+
     Drivers/timecore/timecore.c
     Drivers/timecore/timecore_hal.c
 
