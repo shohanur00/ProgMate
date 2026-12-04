@@ -60,6 +60,16 @@ struct USB_Device
     uint8_t self_powered;
     uint8_t remote_wakeup_enabled;
 
+    /*
+     * EP0 control-transfer state is owned by each device instance. This
+     * prevents independent USB devices from sharing pending request state.
+     */
+    uint8_t control_stage;
+    uint8_t control_pending_address;
+    uint8_t control_pending_configuration;
+    uint8_t control_configuration;
+    uint8_t control_status_buffer[2];
+
     uint8_t initialized;
     uint8_t started;
 };
