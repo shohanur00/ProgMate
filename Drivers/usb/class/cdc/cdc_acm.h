@@ -36,6 +36,7 @@ typedef struct {
 /* Initialize context to 115200-8-N-1 before USB_Device_Init(). */
 void CDC_ACM_ContextInit(CDC_ACM_t *cdc);
 const USB_ClassDriver_t *CDC_ACM_GetClassDriver(void);
+void CDC_ACM_BindDevice(CDC_ACM_t *cdc, USB_Device_t *device);
 void CDC_ACM_SetIoCallbacks(CDC_ACM_t *cdc, CDC_ACM_RxCallback_t rx_callback, CDC_ACM_TxCallback_t tx_callback, void *context);
 USB_Status_t CDC_ACM_SetConfiguration(void *context, uint8_t configuration);
 USB_Status_t CDC_ACM_Transmit(CDC_ACM_t *cdc, const uint8_t *data, uint16_t length);
