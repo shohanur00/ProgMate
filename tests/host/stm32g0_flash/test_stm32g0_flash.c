@@ -113,7 +113,7 @@ SWD_Status_t SWD_Mem_WriteBlock(uint32_t address, const uint32_t *buffer,
     return SWD_STATUS_OK;
 }
 
-static STM32G0_FlashContext_t MakeContext(void)
+static STM32G0_FlashContext_t MakeContext(uint32_t capacity_bytes)
 {
     STM32G0_FlashContext_t context =
     {
@@ -124,7 +124,7 @@ static STM32G0_FlashContext_t MakeContext(void)
         .bank_layout = STM32G0_BANK_LAYOUT_SINGLE
     };
 
-    assert(STM32G0_Flash_SetSize(&context, TEST_FLASH_BYTES) == SWD_STATUS_OK);
+    assert(STM32G0_Flash_SetSize(&context, capacity_bytes) == SWD_STATUS_OK);
     return context;
 }
 
@@ -157,20 +157,20 @@ static void Test_SetSizeUsesContextLimits(void)
 
 static void Test_ProgramBoundsUseRuntimeCapacity(void)
 {
-    STM32G0_FlashContext_t context = MakeContext();
+    STM32G0_FlashContext_t context = MakeContext(16UL * 1024UL);
     const uint32_t data[2] = { 0x12345678UL, 0xA5A55A5AUL };
 
     Test_Reset();
     assert(STM32G0_Flash_Program(&context,
-           STM32G0_FLASH_START + TEST_FLASH_BYTES - 8UL,
+           STM32G0_FLASH_START + (16UL * 1024UL) - 8UL,
            data, 2U) == SWD_STATUS_OK);
     assert(s_write_block_calls == 1U);
 
     assert(STM32G0_Flash_Program(&context,
-           STM32G0_FLASH_START + TEST_FLASH_BYTES,
+           STM32G0_FLASH_START + (16UL * 1024UL),
            data, 2U) == SWD_STATUS_INVALID_PARAM);
     assert(STM32G0_Flash_Program(&context,
-           STM32G0_FLASH_START + TEST_FLASH_BYTES - 4UL,
+           STM32G0_FLASH_START + (16UL * 1024UL) - 4UL,
            data, 2U) == SWD_STATUS_INVALID_PARAM);
     assert(s_write_block_calls == 1U);
 }
@@ -182,7 +182,7 @@ static void Test_VerifyBoundsUseRuntimeCapacity(void)
     uint32_t mismatches = 99U;
 
     Test_Reset();
-    s_flash[TEST_FLASH_WORDS - 1U] = data;
+    s_flash[(16UL * 1024UL / sizeof(uint32_t)) - 1U] = data;
 
     assert(STM32G0_Flash_Verify(&context,
            STM32G0_FLASH_START + TEST_FLASH_BYTES - 4UL,
