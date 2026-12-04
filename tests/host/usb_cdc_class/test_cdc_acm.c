@@ -74,7 +74,7 @@ static void TestInvalidLineCodingAndRequests(void)
 }
 
 static uint8_t g_rx_count, g_tx_count;
-static uint16_t g_rx_length, g_tx_length;
+static uint16_t g_rx_length;
 static USB_Status_t H_Ok(void *ctx) { (void)ctx; return USB_STATUS_OK; }
 static void H_Void(void *ctx) { (void)ctx; }
 static USB_Status_t H_Address(void *ctx,uint8_t a) { (void)ctx;(void)a;return USB_STATUS_OK; }
