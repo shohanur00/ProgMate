@@ -5,6 +5,8 @@
 #include "stm32g0_flash.h"
 #include "../../../swd/swd.h"
 #include "../../../swd/mem/swd_mem.h"
+#include <stddef.h>
+
 
 #define STM32G0_DBGMCU_IDCODE_ADDRESS 0x40015800UL
 #define STM32G0_FLASH_SIZE_ADDRESS    0x1FFF75E0UL
