@@ -279,6 +279,10 @@ const Target_Flash_t STM32F4_FlashTarget =
     .family_id = TARGET_PACKAGE_FAMILY_STM32F4,
     .algorithm_id = TARGET_PACKAGE_ALGORITHM_STM32F4,
     .program_unit_bytes = STM32F4_FLASH_PROGRAM_UNIT,
+    .program_alignment_bytes = STM32F4_FLASH_PROGRAM_UNIT,
+    .max_program_bytes = 1024U,
+    .erase_value = 0xFFU,
+    .program_mode = TARGET_FLASH_PROGRAM_STANDARD,
     .flash_start = STM32F4_FLASH_START,
     .flash_size = STM32F4_FLASH_MAX_SIZE_BYTES,
     .sram_start = STM32F4_SRAM_START,
@@ -287,6 +291,7 @@ const Target_Flash_t STM32F4_FlashTarget =
     .capabilities = TARGET_CAP_SWD | TARGET_CAP_MASS_ERASE | TARGET_CAP_PAGE_ERASE |
                     TARGET_CAP_READ_MEMORY | TARGET_CAP_WRITE_MEMORY |
                     TARGET_CAP_VERIFY,
+    .program_flags = TARGET_FLASH_FLAG_REQUIRES_ERASED,
     .ops = &s_stm32f4_flash_ops,
     .context = &s_stm32f4_geometry
 };
