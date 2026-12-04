@@ -147,8 +147,9 @@ static void Test_OversizeLengthRejectedAndResync(void)
     stream[offset++] = USB_COMMAND_PROTOCOL_VERSION;
     stream[offset++] = 0U;
     stream[offset++] = USB_COMMAND_INFO;
-    stream[offset++] = (uint8_t)(USB_COMMAND_MAX_PAYLOAD + 1U);
-    stream[offset++] = 0U;
+    /* 257 (0x0101), deliberately one byte above the protocol limit. */
+    stream[offset++] = 0x01U;
+    stream[offset++] = 0x01U;
 
     valid_length = Test_MakeFrame(9U, USB_COMMAND_INFO, NULL, 0U, valid);
     assert(valid_length != 0U);
