@@ -12,13 +12,14 @@
 #define TEST_FLASH_WORDS (TEST_FLASH_BYTES / sizeof(uint32_t))
 #define TEST_CR_ADDRESS  0x40022014UL
 #define TEST_SR_ADDRESS  0x40022010UL
-#define TEST_LOCK_BIT    (1UL << 31U)
 
 static uint32_t s_flash[TEST_FLASH_WORDS];
 static uint32_t s_cr;
 static uint32_t s_sr;
 static uint32_t s_write_block_calls;
 static uint32_t s_read_block_calls;
+static uint32_t s_erase_start_count;
+static uint32_t s_erased_pages[16];
 
 void Test_Reset(void)
 {
@@ -31,6 +32,8 @@ void Test_Reset(void)
     s_sr = 0U;
     s_write_block_calls = 0U;
     s_read_block_calls = 0U;
+    s_erase_start_count = 0U;
+    memset(s_erased_pages, 0, sizeof(s_erased_pages));
 }
 
 uint32_t TimeCore_GetTick(void)
@@ -58,6 +61,12 @@ SWD_Status_t SWD_Mem_Write32(uint32_t address, uint32_t value)
     if (address == TEST_CR_ADDRESS)
     {
         s_cr = value;
+        if ((value & (1UL << 16U)) != 0U)
+        {
+            assert(s_erase_start_count < 16U);
+            s_erased_pages[s_erase_start_count] = (value >> 3U) & 0x3FFUL;
+            s_erase_start_count++;
+        }
         return SWD_STATUS_OK;
     }
 
@@ -197,11 +206,79 @@ static void Test_VerifyBoundsUseRuntimeCapacity(void)
     assert(s_read_block_calls == 1U);
 }
 
+static void Test_EraseRangeUsesRuntimePageGeometry(void)
+{
+    STM32G0_FlashContext_t context = MakeContext(16UL * 1024UL);
+    const uint32_t page_size = context.page_size_bytes;
+
+    Test_Reset();
+
+    assert(STM32G0_Flash_EraseRange(&context,
+           STM32G0_FLASH_START, page_size) == SWD_STATUS_OK);
+    assert(s_erase_start_count == 1U);
+    assert(s_erased_pages[0] == 0U);
+
+    Test_Reset();
+    assert(STM32G0_Flash_EraseRange(&context,
+           STM32G0_FLASH_START + (2U * page_size),
+           2U * page_size) == SWD_STATUS_OK);
+    assert(s_erase_start_count == 2U);
+    assert(s_erased_pages[0] == 2U);
+    assert(s_erased_pages[1] == 3U);
+
+    Test_Reset();
+    assert(STM32G0_Flash_EraseRange(&context,
+           STM32G0_FLASH_START + (16UL * 1024UL) - page_size,
+           page_size) == SWD_STATUS_OK);
+    assert(s_erase_start_count == 1U);
+    assert(s_erased_pages[0] == 7U);
+}
+
+static void Test_EraseRangeRejectsInvalidRangesAndGeometry(void)
+{
+    STM32G0_FlashContext_t context = MakeContext(16UL * 1024UL);
+
+    Test_Reset();
+    assert(STM32G0_Flash_EraseRange(&context,
+           STM32G0_FLASH_START + 4U,
+           context.page_size_bytes) == SWD_STATUS_INVALID_PARAM);
+    assert(s_erase_start_count == 0U);
+
+    assert(STM32G0_Flash_EraseRange(&context,
+           STM32G0_FLASH_START,
+           context.page_size_bytes + 4U) == SWD_STATUS_INVALID_PARAM);
+    assert(s_erase_start_count == 0U);
+
+    assert(STM32G0_Flash_EraseRange(&context,
+           STM32G0_FLASH_START + (16UL * 1024UL),
+           context.page_size_bytes) == SWD_STATUS_INVALID_PARAM);
+    assert(s_erase_start_count == 0U);
+
+    assert(STM32G0_Flash_EraseRange(&context,
+           STM32G0_FLASH_START + (16UL * 1024UL) - context.page_size_bytes,
+           2U * context.page_size_bytes) == SWD_STATUS_INVALID_PARAM);
+    assert(s_erase_start_count == 0U);
+
+    context.bank_layout = STM32G0_BANK_LAYOUT_DUAL;
+    assert(STM32G0_Flash_EraseRange(&context,
+           STM32G0_FLASH_START, context.page_size_bytes) ==
+           SWD_STATUS_INVALID_PARAM);
+    assert(s_erase_start_count == 0U);
+
+    context.bank_layout = STM32G0_BANK_LAYOUT_SINGLE;
+    context.page_size_bytes = 0U;
+    assert(STM32G0_Flash_EraseRange(&context,
+           STM32G0_FLASH_START, 2048U) == SWD_STATUS_INVALID_PARAM);
+    assert(s_erase_start_count == 0U);
+}
+
 int main(void)
 {
     Test_SetSizeUsesContextLimits();
     Test_ProgramBoundsUseRuntimeCapacity();
     Test_VerifyBoundsUseRuntimeCapacity();
+    Test_EraseRangeUsesRuntimePageGeometry();
+    Test_EraseRangeRejectsInvalidRangesAndGeometry();
 
     puts("STM32G0 Flash context tests passed.");
     return 0;
