@@ -347,7 +347,15 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
     {
         USB_Status_t class_status = device->config.class_driver->on_event(
             device->config.class_context, event);
-        if (status == USB_STATUS_OK)
+        /*
+         * A stalled/unsupported control request is not a fatal event-routing
+         * failure. Still propagate a class-driver failure instead of hiding
+         * it behind USB_STATUS_UNSUPPORTED. Preserve UNSUPPORTED when the
+         * class driver successfully observes the event.
+         */
+        if ((status == USB_STATUS_OK) ||
+            ((status == USB_STATUS_UNSUPPORTED) &&
+             (class_status != USB_STATUS_OK)))
         {
             status = class_status;
         }
