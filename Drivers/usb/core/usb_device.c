@@ -180,6 +180,7 @@ static uint8_t USB_Device_IsEndpointOpen(const USB_Device_t *device,
     for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
     {
         if ((device->endpoints[i].is_open != 0U) &&
+            (device->endpoints[i].closing == 0U) &&
             (device->endpoints[i].address == endpoint_address))
         {
             return 1U;
