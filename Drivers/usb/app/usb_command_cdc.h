@@ -41,6 +41,7 @@ typedef struct
     volatile uint8_t rx_head;
     volatile uint8_t rx_tail;
     uint32_t tx_queue_overflows;
+    volatile uint32_t rx_queue_overflows;
     uint32_t tx_errors;
 } USB_CommandCdc_t;
 
