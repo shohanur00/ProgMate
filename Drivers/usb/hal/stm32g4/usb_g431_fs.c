@@ -490,9 +490,15 @@ static void USB_G431_HandleSetup(uint8_t ep)
     USB_G431_Endpoint_t *endpoint = &g_usb.ep[ep];
 
     USB_G431_PMAReadBuffer(raw, endpoint->rx_pma, 8U);
+    /*
+     * The USB peripheral has already applied the SETUP-token toggle rules:
+     * DTOG_RX = DATA0 and DTOG_TX = DATA1. Preserve both values. In
+     * particular, clearing DTOG_TX here would make the device's first
+     * descriptor DATA packet use DATA0 and cause host enumeration retries.
+     */
     USB_G431_EPUpdate(ep,
         (uint16_t)(*USB_G431_EPReg(ep) & USB_EPTX_STAT),
-        USB_EP_RX_NAK, 1U, 0U, 1U, 1U);
+        USB_EP_RX_NAK, 1U, 0U, 0U, 0U);
 
     (void)memset(&event, 0, sizeof(event));
     event.type = USB_EVENT_SETUP;
