@@ -30,6 +30,12 @@ typedef struct
                                   USB_EndpointType_t type,
                                   uint16_t max_packet_size,
                                   uint8_t interval);
+    /*
+     * Close an endpoint and release its controller resources. This operation
+     * must be retry-safe: return OK if the endpoint is already closed (for
+     * example, because a bus reset cleared its hardware state). If an attempt
+     * returns an error, a later call must be able to complete the close.
+     */
     USB_Status_t (*endpoint_close)(void *context,
                                    uint8_t endpoint_address);
     /*
