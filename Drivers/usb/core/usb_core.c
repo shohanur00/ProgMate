@@ -4,6 +4,7 @@
  */
 
 #include "usb_core.h"
+#include "cdefs/cdefs.h"
 
 USB_Status_t USB_Core_Init(USB_Device_t *device,
                            const USB_DeviceConfig_t *config)
