@@ -123,9 +123,14 @@ SWD_Status_t STM32G0_Flash_Lock(void);
 SWD_Status_t STM32G0_Flash_MassErase(void);
 
 /**
- * @brief Erase a page-aligned Flash range (STM32G030 page size: 2 KB).
- * @param address First Flash address; must be page aligned.
- * @param size Number of bytes; must be a non-zero page multiple.
+ * @brief Erase a page-aligned range using the selected target's runtime geometry.
+ *
+ * This implementation currently accepts single-bank targets only. Dual-bank
+ * layouts are rejected until bank-relative PNB/BKER handling is implemented.
+ *
+ * @param context Target-owned runtime geometry and detected Flash capacity.
+ * @param address First Flash address; offset from Flash base must be page aligned.
+ * @param size Number of bytes; must be a non-zero page-size multiple.
  */
 SWD_Status_t STM32G0_Flash_EraseRange(const STM32G0_FlashContext_t *context,
                                       uint32_t address, uint32_t size);
