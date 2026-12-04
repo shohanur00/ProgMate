@@ -1244,6 +1244,7 @@ static void TestSuspendResumeRestoresAddressedAndConfiguredStates(void)
 
     config.hal = &g_mock_hal;
     config.hal_context = &mock;
+    config.get_descriptor = Mock_GetConfigurationDescriptor;
     config.configuration_count = 1U;
     config.set_configuration = Mock_SetConfiguration;
     config.configuration_context = &mock;
