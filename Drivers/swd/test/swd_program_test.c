@@ -85,7 +85,7 @@ void SWD_TestProgramImage(void)
     LOG_INFO(LOG_MODULE_SWD,
              "Image size: %lu bytes (%lu words)",
              (unsigned long)g_target_package.metadata.image_size,
-             (unsigned long)(g_target_package.metadata.image_size / 4U));
+             (unsigned long)((g_target_package.metadata.image_size + 3U) / 4U));
 
     /*
      * Step 2: Expose the const image as a read-only byte source.
