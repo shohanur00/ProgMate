@@ -17,8 +17,10 @@ static void TestConfiguration(void)
     assert(CDC_Descriptors_Get(&id,2U,0U,0U,&d,&n)==USB_STATUS_OK);
     assert(n==75U && d[0]==9U && d[1]==2U);
     assert(((uint16_t)d[2] | ((uint16_t)d[3]<<8U))==n);
-    assert(d[4]==2U && d[56]==0x81U && d[57]==3U);
-    assert(d[65]==0x02U && d[66]==2U && d[72]==0x82U && d[73]==2U);
+    assert(d[4]==2U);
+    assert(d[47]==0x81U && d[48]==3U);
+    assert(d[63]==0x02U && d[64]==2U);
+    assert(d[70]==0x82U && d[71]==2U);
 }
 static void TestStringsAndErrors(void)
 {
