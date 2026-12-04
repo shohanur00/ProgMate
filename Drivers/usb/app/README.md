@@ -26,18 +26,62 @@ xor-out `0x0000`. CRC covers version through the final payload byte.
 Maximum payload is 256 bytes. A response payload starts with one
 `USB_CommandStatus_t` byte, followed by command-specific response data.
 
+## Application dispatch
+
+`usb_command_app.c` implements the initial non-destructive application commands.
+The caller supplies firmware version components to `USB_CommandApp_Init()`.
+A target-info provider is optional and must return data only after a successful
+live target identity read. No target identity is fabricated by this module.
+
+### INFO (0x01)
+
+Request data length: 0 bytes.
+
+Response data (17 bytes, after the status byte):
+
+| Offset | Size | Meaning |
+|---:|---:|---|
+| 0 | 4 | ASCII `PM01` |
+| 4 | 1 | Protocol version |
+| 5 | 4 | Firmware major version |
+| 9 | 4 | Firmware minor version |
+| 13 | 4 | Firmware build number |
+
+### TARGET_INFO (0x02)
+
+Request data length: 0 bytes.
+
+Response data (38 bytes, after the status byte):
+
+| Offset | Size | Meaning |
+|---:|---:|---|
+| 0 | 2 | Target vendor ID |
+| 2 | 2 | Target family ID |
+| 4 | 2 | Flash algorithm ID |
+| 6 | 4 | SW-DP IDCODE |
+| 10 | 4 | Cortex-M CPUID |
+| 14 | 4 | DBGMCU IDCODE |
+| 18 | 4 | Normalized device ID |
+| 22 | 4 | Revision ID |
+| 26 | 4 | Runtime Flash size in bytes |
+| 30 | 4 | SRAM start address |
+| 34 | 4 | Runtime SRAM size in bytes |
+
+All fields in these response tables are little-endian. If no target provider is
+configured, TARGET_INFO returns `NOT_READY`.
+
 ## Initial command identifiers
 
 | Opcode | Command | Intended responsibility |
 |---:|---|---|
 | `0x01` | INFO | Programmer firmware/protocol information |
-| `0x02` | TARGET_INFO | Read connected target identity and capabilities |
+| `0x02` | TARGET_INFO | Read connected target identity |
 | `0x10` | ERASE | Erase a validated target region |
 | `0x11` | PROGRAM | Program a validated firmware package |
 | `0x12` | VERIFY | Verify target contents against a package |
 | `0x13` | RESET_TARGET | Reset and run the target |
 
-These identifiers define the wire protocol only. The command dispatcher must
-validate command-specific payloads and must not call target flash operations
-until target validation and package checks have succeeded. The SWD operation
-adapter and CDC response queue are separate integration steps.
+The remaining operation commands are not implemented by the application
+dispatcher yet. The dispatcher must not call target Flash operations until
+target validation and package checks have succeeded. The SWD operation adapter
+and physical USB backend are separate integration steps.
