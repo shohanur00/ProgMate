@@ -32,6 +32,13 @@ typedef struct
                                   uint8_t interval);
     USB_Status_t (*endpoint_close)(void *context,
                                    uint8_t endpoint_address);
+    /*
+     * Submit one logical endpoint transfer. The backend is responsible for
+     * splitting it into max-packet-size transactions and must report exactly
+     * one DATA_IN/DATA_OUT completion event after the entire submitted
+     * transfer has completed (not once per USB packet). A zero length is a
+     * valid ZLP/status-stage submission.
+     */
     USB_Status_t (*transfer_submit)(void *context,
                                     uint8_t endpoint_address,
                                     uint8_t *buffer,

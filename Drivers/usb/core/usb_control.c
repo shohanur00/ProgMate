@@ -36,6 +36,7 @@ typedef enum
 {
     USB_CONTROL_STAGE_IDLE = 0,
     USB_CONTROL_STAGE_DATA_IN,
+    USB_CONTROL_STAGE_DATA_IN_ZLP,
     USB_CONTROL_STAGE_STATUS_IN,
     USB_CONTROL_STAGE_STATUS_OUT,
     USB_CONTROL_STAGE_DEFERRED_ADDRESS,
@@ -81,6 +82,10 @@ static USB_Status_t USB_Control_Send(USB_Device_t *device,
         length = device->control_setup.wLength;
     }
 
+    device->control_transfer_length = length;
+    device->control_zlp_pending =
+        ((length < device->control_setup.wLength) &&
+         ((length % USB_EP0_MAX_PACKET_SIZE) == 0U)) ? 1U : 0U;
     device->control_stage = USB_CONTROL_STAGE_DATA_IN;
     return USB_Endpoint_Transfer(device, USB_EP0_IN,
                                  (uint8_t *)data, length);
@@ -294,6 +299,8 @@ USB_Status_t USB_Control_Init(USB_Device_t *device)
     device->control_pending_address = 0U;
     device->control_pending_configuration = 0U;
     device->control_configuration = 0U;
+    device->control_transfer_length = 0U;
+    device->control_zlp_pending = 0U;
     (void)memset(device->control_status_buffer, 0,
                  sizeof(device->control_status_buffer));
 
@@ -329,6 +336,8 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
         (void)USB_Endpoint_ClearStall(device, USB_EP0_IN);
         device->control_setup = event->setup;
         device->control_stage = USB_CONTROL_STAGE_IDLE;
+        device->control_transfer_length = 0U;
+        device->control_zlp_pending = 0U;
 
         if ((event->setup.bmRequestType & USB_REQ_TYPE_MASK) ==
             USB_REQ_TYPE_STANDARD)
@@ -361,9 +370,23 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
         if (device->control_stage == USB_CONTROL_STAGE_DATA_IN)
         {
             /*
-             * After the IN data stage, the host completes the control
-             * transfer with a zero-length OUT status packet.
+             * The HAL completes the submitted transfer as a whole. It owns
+             * packet splitting; this layer only schedules a terminating ZLP
+             * when the response is shorter than wLength and packet-aligned.
              */
+            if (device->control_zlp_pending != 0U)
+            {
+                device->control_zlp_pending = 0U;
+                device->control_stage = USB_CONTROL_STAGE_DATA_IN_ZLP;
+                return USB_Endpoint_Transfer(device, USB_EP0_IN, NULL, 0U);
+            }
+
+            device->control_stage = USB_CONTROL_STAGE_STATUS_OUT;
+            return USB_Endpoint_Transfer(device, USB_EP0_OUT, NULL, 0U);
+        }
+
+        if (device->control_stage == USB_CONTROL_STAGE_DATA_IN_ZLP)
+        {
             device->control_stage = USB_CONTROL_STAGE_STATUS_OUT;
             return USB_Endpoint_Transfer(device, USB_EP0_OUT, NULL, 0U);
         }
@@ -428,6 +451,8 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
         device->control_pending_address = 0U;
         device->control_pending_configuration = 0U;
         device->control_configuration = 0U;
+        device->control_transfer_length = 0U;
+        device->control_zlp_pending = 0U;
         (void)memset(device->control_status_buffer, 0,
                      sizeof(device->control_status_buffer));
         device->address = 0U;

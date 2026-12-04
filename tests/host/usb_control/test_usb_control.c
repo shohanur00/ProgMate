@@ -22,7 +22,13 @@ typedef struct
     uint8_t fail_open_endpoint;
     uint8_t *last_buffer;
     uint16_t last_length;
+    uint8_t transfer_count;
+    uint16_t transfer_lengths[4];
+    uint8_t transfer_endpoints[4];
 } MockUsb_t;
+
+static const uint8_t g_large_descriptor_128[128] = {0x80U};
+static const uint8_t g_large_descriptor_130[130] = {0x82U};
 
 static const uint8_t g_device_descriptor[] =
 {
@@ -94,6 +100,12 @@ static USB_Status_t Mock_Transfer(void *context, uint8_t address,
     mock->last_endpoint = address;
     mock->last_buffer = buffer;
     mock->last_length = length;
+    if (mock->transfer_count < 4U)
+    {
+        mock->transfer_lengths[mock->transfer_count] = length;
+        mock->transfer_endpoints[mock->transfer_count] = address;
+    }
+    mock->transfer_count++;
     return USB_STATUS_OK;
 }
 
@@ -124,12 +136,29 @@ static USB_Status_t Mock_GetDescriptor(void *context, uint8_t type,
 {
     (void)context;
     (void)language;
-    if ((type != 1U) || (index != 0U))
+    if ((index != 0U) || (descriptor == NULL) || (length == NULL))
     {
         return USB_STATUS_UNSUPPORTED;
     }
-    *descriptor = g_device_descriptor;
-    *length = (uint16_t)sizeof(g_device_descriptor);
+    if (type == 1U)
+    {
+        *descriptor = g_device_descriptor;
+        *length = (uint16_t)sizeof(g_device_descriptor);
+    }
+    else if (type == 2U)
+    {
+        *descriptor = g_large_descriptor_128;
+        *length = (uint16_t)sizeof(g_large_descriptor_128);
+    }
+    else if (type == 3U)
+    {
+        *descriptor = g_large_descriptor_130;
+        *length = (uint16_t)sizeof(g_large_descriptor_130);
+    }
+    else
+    {
+        return USB_STATUS_UNSUPPORTED;
+    }
     return USB_STATUS_OK;
 }
 
@@ -298,6 +327,64 @@ static void TestGetDescriptorAndStatusStages(void)
     assert(mock.last_buffer[0] == 0U && mock.last_buffer[1] == 0U);
 }
 
+static void TestControlInZlpForPacketAlignedShortResponse(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.get_descriptor = Mock_GetDescriptor;
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+
+    SendSetup(&device, 0x80U, 0x06U, 0x0200U, 0U, 200U);
+    assert(mock.transfer_count == 1U);
+    assert(mock.transfer_lengths[0] == 128U);
+    assert(mock.transfer_endpoints[0] == 0x80U);
+
+    SendInComplete(&device);
+    assert(mock.transfer_count == 2U);
+    assert(mock.transfer_lengths[1] == 0U);
+    assert(mock.transfer_endpoints[1] == 0x80U);
+
+    SendInComplete(&device);
+    assert(mock.transfer_count == 3U);
+    assert(mock.transfer_lengths[2] == 0U);
+    assert(mock.transfer_endpoints[2] == 0x00U);
+}
+
+static void TestControlInNoZlpForNonAlignedOrHostLimitedResponse(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.get_descriptor = Mock_GetDescriptor;
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+
+    /* 130 bytes are transferred over multiple packets without a ZLP. */
+    SendSetup(&device, 0x80U, 0x06U, 0x0300U, 0U, 200U);
+    assert(mock.transfer_count == 1U);
+    assert(mock.transfer_lengths[0] == 130U);
+    SendInComplete(&device);
+    assert(mock.transfer_count == 2U);
+    assert(mock.transfer_endpoints[1] == 0x00U);
+    assert(mock.transfer_lengths[1] == 0U);
+
+    /* Host asks for exactly 64 bytes: no terminating ZLP is required. */
+    SendSetup(&device, 0x80U, 0x06U, 0x0200U, 0U, 64U);
+    assert(mock.transfer_count == 3U);
+    assert(mock.transfer_lengths[2] == 64U);
+    SendInComplete(&device);
+    assert(mock.transfer_count == 4U);
+    assert(mock.transfer_endpoints[3] == 0x00U);
+}
+
 static void TestBusResetClearsDeviceAndEndpointState(void)
 {
     MockUsb_t mock = {0};
@@ -397,6 +484,8 @@ int main(void)
     TestSetAddressAndConfiguration();
     TestInvalidConfigurationStalls();
     TestGetDescriptorAndStatusStages();
+    TestControlInZlpForPacketAlignedShortResponse();
+    TestControlInNoZlpForNonAlignedOrHostLimitedResponse();
     TestBusResetClearsDeviceAndEndpointState();
     TestIndependentDeviceInstances();
     TestEp0OpenFailureIsReportedAndRolledBack();

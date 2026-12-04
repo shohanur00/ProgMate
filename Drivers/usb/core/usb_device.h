@@ -68,6 +68,8 @@ struct USB_Device
     uint8_t control_pending_address;
     uint8_t control_pending_configuration;
     uint8_t control_configuration;
+    uint16_t control_transfer_length;
+    uint8_t control_zlp_pending;
     uint8_t control_status_buffer[2];
 
     uint8_t initialized;

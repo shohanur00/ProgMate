@@ -79,6 +79,11 @@ typedef struct
     uint16_t wLength;
 } USB_SetupPacket_t;
 
+/*
+ * DATA_IN and DATA_OUT are logical transfer-completion events. A controller
+ * backend may service multiple USB packets for one submitted transfer, but
+ * must emit one event only after that full transfer is complete.
+ */
 typedef struct
 {
     USB_EventType_t type;
