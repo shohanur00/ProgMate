@@ -16,6 +16,12 @@ static void CDC_ACM_Deinit(void *context)
     cdc->dtr=0U;
     cdc->rts=0U;
 }
+void CDC_ACM_BindDevice(CDC_ACM_t *cdc, USB_Device_t *device)
+{
+    if (cdc==NULL) return;
+    cdc->device=device;
+}
+
 void CDC_ACM_SetIoCallbacks(CDC_ACM_t *cdc,
     CDC_ACM_RxCallback_t rx_callback, CDC_ACM_TxCallback_t tx_callback,
     void *context)
