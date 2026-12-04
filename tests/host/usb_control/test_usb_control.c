@@ -1304,6 +1304,94 @@ static void TestDeviceStopCleansUpEndpointsAndDrivers(void)
     assert(CountOpenEndpoints(&device) == 0U);
 }
 
+static void TestDeviceStopReinitAndRestartStartsClean(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.class_driver = &g_mock_class;
+    config.class_context = &mock;
+    config.get_descriptor = Mock_GetConfigurationDescriptor;
+    config.configuration_count = 1U;
+    config.set_configuration = Mock_SetConfiguration;
+    config.configuration_context = &mock;
+
+    /* Start a device and move it into a non-default configured state. */
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    assert(mock.class_init_count == 1U);
+    assert(USB_Device_Start(&device) == USB_STATUS_OK);
+    assert(device.state == USB_DEVICE_STATE_ATTACHED);
+    SendBusReset(&device);
+
+    SendSetup(&device, 0x00U, 0x05U, 9U, 0U, 0U);
+    SendInComplete(&device);
+    SendSetup(&device, 0x00U, 0x09U, 5U, 0U, 0U);
+    SendInComplete(&device);
+    assert(device.state == USB_DEVICE_STATE_CONFIGURED);
+    assert(device.address == 9U);
+    assert(device.control_configuration == 5U);
+
+    device.remote_wakeup_enabled = 1U;
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+    assert(CountOpenEndpoints(&device) == 3U);
+
+    /* Stop must release every endpoint and deinitialize both drivers. */
+    assert(USB_Device_Stop(&device) == USB_STATUS_OK);
+    assert(device.initialized == 0U);
+    assert(device.started == 0U);
+    assert(device.state == USB_DEVICE_STATE_DETACHED);
+    assert(device.speed == USB_SPEED_UNKNOWN);
+    assert(device.address == 0U);
+    assert(device.control_configuration == 0U);
+    assert(device.remote_wakeup_enabled == 0U);
+    assert(device.bus_reset_pending == 0U);
+    assert(CountOpenEndpoints(&device) == 0U);
+    assert(mock.disconnect_count == 1U);
+    assert(mock.class_deinit_count == 1U);
+    assert(mock.hal_deinit_count == 1U);
+
+    /* Start is invalid until the stopped device is initialized again. */
+    assert(USB_Device_Start(&device) == USB_STATUS_NOT_INITIALIZED);
+
+    /*
+     * Reinitialization of the same object must not retain protocol state,
+     * endpoint records, or the previous class-driver lifecycle.
+     */
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    assert(mock.class_init_count == 2U);
+    assert(device.state == USB_DEVICE_STATE_DETACHED);
+    assert(device.speed == USB_SPEED_UNKNOWN);
+    assert(device.address == 0U);
+    assert(device.control_configuration == 0U);
+    assert(device.remote_wakeup_enabled == 0U);
+    assert(device.state_before_suspend == USB_DEVICE_STATE_DETACHED);
+    assert(device.bus_reset_pending == 0U);
+    assert(CountOpenEndpoints(&device) == 0U);
+
+    assert(USB_Device_Start(&device) == USB_STATUS_OK);
+    assert(device.started != 0U);
+    assert(device.state == USB_DEVICE_STATE_ATTACHED);
+    assert(CountOpenEndpoints(&device) == 0U);
+
+    /* A fresh bus reset recreates only the two control endpoints. */
+    SendBusReset(&device);
+    assert(device.state == USB_DEVICE_STATE_DEFAULT);
+    assert(device.address == 0U);
+    assert(device.control_configuration == 0U);
+    assert(device.speed == USB_SPEED_FULL);
+    assert(CountOpenEndpoints(&device) == 2U);
+
+    assert(USB_Device_Stop(&device) == USB_STATUS_OK);
+    assert(mock.disconnect_count == 2U);
+    assert(mock.class_deinit_count == 2U);
+    assert(mock.hal_deinit_count == 2U);
+}
+
+
 static void TestDeviceStopRetriesAfterTransferCancelFailure(void)
 {
     MockUsb_t mock = {0};
@@ -1427,6 +1515,7 @@ int main(void)
     TestClosedEndpointCompletionIsIgnored();
     TestEndpointCloseFailureBlocksReuseUntilRetry();
     TestDeviceStopCleansUpEndpointsAndDrivers();
+    TestDeviceStopReinitAndRestartStartsClean();
     TestDeviceStopRetriesAfterTransferCancelFailure();
     TestDeviceStopRetriesAfterEndpointCloseFailure();
     TestEp0OpenFailureIsReportedAndRolledBack();
