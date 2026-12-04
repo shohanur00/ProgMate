@@ -63,9 +63,6 @@ static const STM32G0_DeviceInfo_t s_stm32g0_devices[] =
 STM32G0_DEVICE_GEOMETRY_LIST(STM32G0_ASSERT_ROW)
 #undef STM32G0_ASSERT_ROW
 
-#define STM32G0_DEVICE_COUNT \
-    ((uint32_t)(sizeof(s_stm32g0_devices) / sizeof(s_stm32g0_devices[0])))
-
 static STM32G0_FlashContext_t s_stm32g0_flash_context = {0};
 
 static void Target_ResetRuntimeSelection(STM32G0_FlashContext_t *context)
