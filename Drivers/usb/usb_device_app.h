@@ -1,7 +1,7 @@
 #ifndef USB_DEVICE_APP_H
 #define USB_DEVICE_APP_H
 
-#include "../core/usb_types.h"
+#include "core/usb_types.h"
 
 #ifdef __cplusplus
 extern "C" {
