@@ -146,17 +146,21 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
         return SWD_STATUS_INVALID_PARAM;
     }
 
+    /*
+     * Install the selected device limits before validating its detected
+     * capacity. SetSize deliberately has no global STM32G0 size assumptions.
+     */
+    flash_context->max_flash_bytes = device->max_flash_bytes;
+    flash_context->sram_size_bytes = device->sram_size_bytes;
+    flash_context->page_size_bytes = device->page_size_bytes;
+    flash_context->bank_layout = device->bank_layout;
+
     status = STM32G0_Flash_SetSize(flash_context, detected_flash_size_bytes);
     if (status != SWD_STATUS_OK)
     {
         Target_ResetRuntimeSelection(flash_context);
         return status;
     }
-
-    flash_context->max_flash_bytes = device->max_flash_bytes;
-    flash_context->sram_size_bytes = device->sram_size_bytes;
-    flash_context->page_size_bytes = device->page_size_bytes;
-    flash_context->bank_layout = device->bank_layout;
 
     info->flash_size_bytes = detected_flash_size_bytes;
     info->sram_start_address = STM32G0_SRAM_START;
