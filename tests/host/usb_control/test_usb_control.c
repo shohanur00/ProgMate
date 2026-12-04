@@ -1052,6 +1052,57 @@ static void TestIndependentDeviceInstances(void)
     assert(device_b.address == 9U);
 }
 
+static void TestEndpointTransferRespectsHaltAndSuspend(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+    uint8_t buffer[8] = {0U};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+
+    /* Normal transfers are accepted while the endpoint is active. */
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_OK);
+    assert(mock.transfer_count == 1U);
+
+    /* A halted endpoint must not accept another transfer. */
+    assert(USB_Endpoint_Stall(&device, 0x01U) == USB_STATUS_OK);
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_BUSY);
+    assert(mock.transfer_count == 1U);
+
+    /* CLEAR_FEATURE/clear-stall restores transfer eligibility. */
+    assert(USB_Endpoint_ClearStall(&device, 0x01U) == USB_STATUS_OK);
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_OK);
+    assert(mock.transfer_count == 2U);
+
+    /* All endpoints are quiescent while the device is suspended. */
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_SUSPEND;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(device.state == USB_DEVICE_STATE_SUSPENDED);
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_BUSY);
+    assert(mock.transfer_count == 2U);
+
+    /* Resume restores the pre-suspend protocol state and transfers work. */
+    event.type = USB_EVENT_RESUME;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(device.state == USB_DEVICE_STATE_DEFAULT);
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_OK);
+    assert(mock.transfer_count == 3U);
+}
+
 static void TestDeviceStopCleansUpEndpointsAndDrivers(void)
 {
     MockUsb_t mock = {0};
@@ -1196,6 +1247,7 @@ int main(void)
     TestControlErrorAbortsAndStalls();
     TestBusResetClearsDeviceAndEndpointState();
     TestIndependentDeviceInstances();
+    TestEndpointTransferRespectsHaltAndSuspend();
     TestDeviceStopCleansUpEndpointsAndDrivers();
     TestDeviceStopRetriesAfterTransferCancelFailure();
     TestDeviceStopRetriesAfterEndpointCloseFailure();
