@@ -43,6 +43,11 @@ typedef USB_Status_t (*USB_ControlOutComplete_t)(
 typedef void (*USB_ControlOutCancel_t)(
     void *context, const USB_SetupPacket_t *setup);
 
+/*
+ * Prepare the requested configuration before EP0 STATUS IN. The callback
+ * must be atomic on failure and accept the currently active configuration
+ * again to roll back a request that is superseded before STATUS IN completes.
+ */
 typedef USB_Status_t (*USB_SetConfiguration_t)(
     void *context, uint8_t configuration);
 
