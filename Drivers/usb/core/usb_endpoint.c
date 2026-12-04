@@ -101,7 +101,15 @@ USB_Status_t USB_Endpoint_Close(USB_Device_t *device,
         return USB_STATUS_INVALID_PARAM;
     }
 
-    USB_Status_t status = device->config.hal->endpoint_close(
+    /* A closed endpoint must not retain an active transfer. */
+    USB_Status_t status = device->config.hal->transfer_cancel(
+        device->config.hal_context, endpoint_address);
+    if (status != USB_STATUS_OK)
+    {
+        return status;
+    }
+
+    status = device->config.hal->endpoint_close(
         device->config.hal_context, endpoint_address);
 
     if (status == USB_STATUS_OK)
