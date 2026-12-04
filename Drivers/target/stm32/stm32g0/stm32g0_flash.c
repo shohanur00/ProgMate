@@ -75,8 +75,11 @@
 SWD_Status_t STM32G0_Flash_SetSize(STM32G0_FlashContext_t *context, uint32_t bytes)
 {
     if ((context == NULL) || (bytes == 0U) ||
-        (bytes > STM32G0_FLASH_MAX_SIZE_BYTES) ||
-        ((bytes % STM32G0_FLASH_ERASE_UNIT) != 0U))
+        (context->max_flash_bytes == 0U) ||
+        (context->page_size_bytes == 0U) ||
+        (context->bank_layout == STM32G0_BANK_LAYOUT_UNKNOWN) ||
+        (bytes > context->max_flash_bytes) ||
+        ((bytes % context->page_size_bytes) != 0U))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
@@ -92,14 +95,22 @@ static bool Flash_RangeValid(const STM32G0_FlashContext_t *context,
 {
     uint32_t offset;
 
-    if ((context == NULL) || (context->flash_size_bytes == 0U)) { return false; }
-    if ((address & 3UL) != 0U)          { return false; }
-    if (address < G0F_FLASH_START)      { return false; }
+    if ((context == NULL) ||
+        (context->flash_size_bytes == 0U) ||
+        (context->max_flash_bytes == 0U) ||
+        (context->flash_size_bytes > context->max_flash_bytes))
+    {
+        return false;
+    }
+
+    if ((address & 3UL) != 0U) { return false; }
+    if (address < G0F_FLASH_START) { return false; }
 
     offset = address - G0F_FLASH_START;
-    if (offset > context->flash_size_bytes)         { return false; }
+    if (offset > context->flash_size_bytes) { return false; }
 
-    return (words <= ((context->flash_size_bytes - offset) / 4UL));
+    /* Subtraction-based check avoids address + length overflow. */
+    return (words <= ((context->flash_size_bytes - offset) / sizeof(uint32_t)));
 }
 
 
