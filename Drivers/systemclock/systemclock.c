@@ -7,6 +7,15 @@
 
 void SystemClock_Init(void)
 {
+    /*
+     * STM32G431 must use Range 1 boost mode above 150 MHz.
+     * R1MODE=0 selects boost mode; enable the PWR interface clock before
+     * touching PWR_CR5. Do this while still on the reset clock (HSI16).
+     */
+    RCC->APB1ENR1 |= RCC_APB1ENR1_PWREN;
+    (void)RCC->APB1ENR1;
+    PWR->CR5 &= ~PWR_CR5_R1MODE;
+
     // Enable external 8 MHz active oscillator (HSE bypass mode).
     RCC->CR |= RCC_CR_HSEBYP | RCC_CR_HSEON;
     while (!(RCC->CR & RCC_CR_HSERDY)); // Wait until HSE is ready
