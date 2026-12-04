@@ -1,20 +1,12 @@
 #include "gpio.h"
 #include "gpio_hal.h"
-#include "board.h"   /* BSP_GPIO_GetPin(GPIO_Name_t) -> GPIO_HAL_Pin_t */
+#include "board.h"
 
 #include <stddef.h>
 
-
-/* ============================================================
- * Init Table
- * ============================================================
- * Data-driven configuration: one row per logical pin that
- * needs setup at boot. GPIO_Init() walks this table instead
- * of hand-written per-pin init calls.
- *
- * Pins not listed here are simply never configured — add a
- * row when a new logical pin needs to exist.
- * ============================================================ */
+/* ============================================================================
+ * GPIO Initialization Table
+ * ========================================================================== */
 
 typedef struct
 {
@@ -22,7 +14,6 @@ typedef struct
     GPIO_Config_t   config;
 
 } GPIO_InitEntry_t;
-
 
 #pragma USER start
 
@@ -46,7 +37,7 @@ static const GPIO_InitEntry_t gpio_init_table[] =
             .pull               = GPIO_PULL_UP,
             .speed              = GPIO_SPEED_HIGH,
             .output_type        = GPIO_OUTPUT_PUSH_PULL,
-            .alternate_function = 7U, /* AF7 for USART3_TX */
+            .alternate_function = 7U,
             .initial_state      = GPIO_LOW,
         },
     },
@@ -57,11 +48,10 @@ static const GPIO_InitEntry_t gpio_init_table[] =
             .pull               = GPIO_PULL_UP,
             .speed              = GPIO_SPEED_HIGH,
             .output_type        = GPIO_OUTPUT_PUSH_PULL,
-            .alternate_function = 7U, /* AF7 for USART3_RX */
+            .alternate_function = 7U,
             .initial_state      = GPIO_LOW,
         },
     },
-
     {
         .name   = BOOTLOADER_UART_TX,
         .config = {
@@ -69,11 +59,10 @@ static const GPIO_InitEntry_t gpio_init_table[] =
             .pull               = GPIO_PULL_UP,
             .speed              = GPIO_SPEED_HIGH,
             .output_type        = GPIO_OUTPUT_PUSH_PULL,
-            .alternate_function = 7U, /* AF7 for USART3_TX */
+            .alternate_function = 7U,
             .initial_state      = GPIO_LOW,
         },
     },
-
     {
         .name = SWD_SWCLK,
         .config = {
@@ -85,7 +74,6 @@ static const GPIO_InitEntry_t gpio_init_table[] =
             .initial_state      = GPIO_LOW,
         },
     },
-
     {
         .name = SWD_SWDIO,
         .config = {
@@ -97,44 +85,57 @@ static const GPIO_InitEntry_t gpio_init_table[] =
             .initial_state      = GPIO_HIGH,
         },
     },
-
-    /* GPIO_MOTOR_*, GPIO_ADC_PHASE_* rows added once their
-       electrical config (AF/speed for TIM+ADC pins) is fixed. */
+    {
+        .name = USB_DM,
+        .config = {
+            .mode               = GPIO_MODE_ALTERNATE,
+            .pull               = GPIO_PULL_NONE,
+            .speed              = GPIO_SPEED_HIGH,
+            .output_type        = GPIO_OUTPUT_PUSH_PULL,
+            .alternate_function = USB_GPIO_AF,
+            .initial_state      = GPIO_LOW,
+        },
+    },
+    {
+        .name = USB_DP,
+        .config = {
+            .mode               = GPIO_MODE_ALTERNATE,
+            .pull               = GPIO_PULL_NONE,
+            .speed              = GPIO_SPEED_HIGH,
+            .output_type        = GPIO_OUTPUT_PUSH_PULL,
+            .alternate_function = USB_GPIO_AF,
+            .initial_state      = GPIO_LOW,
+        },
+    },
 };
 
-
+/* Logical pin -> physical pin mapping for the selected image. */
 static const GPIO_HAL_Pin_t gpio_map[GPIO_COUNT] =
 {
-    #if BOOTLOADER == 1U
-        [GPIO_LED] = { .port = LED_PORT, .pin = LED_PIN },      //LED_PORT and LED_PIN are defined in board.h
-        [LOG_UART_TX] = { .port = LOG_UART_TX_PORT, .pin = LOG_UART_TX_PIN },
-        [BOOTLOADER_UART_RX] = { .port = BOOTLOADER_UART_RX_PORT, .pin = BOOTLOADER_UART_RX_PIN },
-        [BOOTLOADER_UART_TX] = { .port = BOOTLOADER_UART_TX_PORT, .pin = BOOTLOADER_UART_TX_PIN },
-    #else
-        [GPIO_LED] = { .port = LED_PORT, .pin = LED_PIN },      //LED_PORT and LED_PIN are defined in board.h
-        [LOG_UART_TX] = { .port = LOG_UART_TX_PORT, .pin = LOG_UART_TX_PIN },
-        [SWD_SWCLK] = { .port = SWD_SWCLK_PORT, .pin = SWD_SWCLK_PIN },
-        [SWD_SWDIO] = { .port = SWD_SWDIO_PORT, .pin = SWD_SWDIO_PIN },
-
-    #endif
+#if BOOTLOADER == 1U
+    [GPIO_LED]          = { .port = LED_PORT, .pin = LED_PIN },
+    [LOG_UART_TX]       = { .port = LOG_UART_TX_PORT, .pin = LOG_UART_TX_PIN },
+    [BOOTLOADER_UART_RX]= { .port = BOOTLOADER_UART_RX_PORT, .pin = BOOTLOADER_UART_RX_PIN },
+    [BOOTLOADER_UART_TX]= { .port = BOOTLOADER_UART_TX_PORT, .pin = BOOTLOADER_UART_TX_PIN },
+    [USB_DM]            = { .port = USB_DM_PORT, .pin = USB_DM_PIN },
+    [USB_DP]            = { .port = USB_DP_PORT, .pin = USB_DP_PIN },
+#else
+    [GPIO_LED]          = { .port = LED_PORT, .pin = LED_PIN },
+    [LOG_UART_TX]       = { .port = LOG_UART_TX_PORT, .pin = LOG_UART_TX_PIN },
+    [SWD_SWCLK]         = { .port = SWD_SWCLK_PORT, .pin = SWD_SWCLK_PIN },
+    [SWD_SWDIO]         = { .port = SWD_SWDIO_PORT, .pin = SWD_SWDIO_PIN },
+    [USB_DM]            = { .port = USB_DM_PORT, .pin = USB_DM_PIN },
+    [USB_DP]            = { .port = USB_DP_PORT, .pin = USB_DP_PIN },
+#endif
 };
 
 #pragma USER END
 
+#define GPIO_INIT_TABLE_COUNT     (sizeof(gpio_init_table) / sizeof(gpio_init_table[0]))
 
-
-#define GPIO_INIT_TABLE_COUNT \
-    (sizeof(gpio_init_table) / sizeof(gpio_init_table[0]))
-
-
-/* ============================================================
- * Translation: driver enums -> HAL enums
- * ============================================================
- * This is the ONLY place that knows both enum sets. If the
- * HAL is ever swapped for a different STM32 family (or the
- * HAL enum values are reordered), only this file changes —
- * gpio.h and its callers are untouched.
- * ============================================================ */
+/* ============================================================================
+ * Enum translation
+ * ========================================================================== */
 
 static GPIO_HAL_Mode_t ToHalMode(GPIO_Mode_t mode)
 {
@@ -186,20 +187,14 @@ static GPIO_HAL_State_t ToHalState(GPIO_State_t state)
     return (state == GPIO_HIGH) ? GPIO_HAL_HIGH : GPIO_HAL_LOW;
 }
 
-/* uint8_t alternate_function passes straight through: neither
-   layer assigns it meaning beyond "the AF index the HAL
-   register expects", so there's nothing to translate. */
+/* ============================================================================
+ * Internal helpers
+ * ========================================================================== */
 
-
-/* ============================================================
- * Internal helper
- * ============================================================ */
-
- static GPIO_HAL_Pin_t GPIO_GetPin(GPIO_Name_t name)
+static GPIO_HAL_Pin_t GPIO_GetPin(GPIO_Name_t name)
 {
     return gpio_map[name];
 }
-
 
 static void ApplyConfig(GPIO_Name_t name, const GPIO_Config_t *config)
 {
@@ -227,12 +222,9 @@ static void ApplyConfig(GPIO_Name_t name, const GPIO_Config_t *config)
     GPIO_HAL_Init(&hal_config);
 }
 
-
-
-
-/* ============================================================
+/* ============================================================================
  * Public API
- * ============================================================ */
+ * ========================================================================== */
 
 void GPIO_Init(void)
 {
@@ -244,47 +236,62 @@ void GPIO_Init(void)
 
 void GPIO_DeInit(void)
 {
-    /* Deinitialize all configured pins first */
     for (uint32_t i = 0U; i < GPIO_INIT_TABLE_COUNT; i++)
     {
-        GPIO_HAL_Pin_t pin =
-            GPIO_GetPin(gpio_init_table[i].name);
-
-        GPIO_HAL_DeInit(pin);
+        GPIO_HAL_Pin_t pin = GPIO_GetPin(gpio_init_table[i].name);
+        if (pin.port != NULL)
+        {
+            GPIO_HAL_DeInit(pin);
+        }
     }
 
-    /* Disable clocks after all pins are deinitialized */
     for (uint32_t i = 0U; i < GPIO_INIT_TABLE_COUNT; i++)
     {
-        GPIO_HAL_Pin_t pin =
-            GPIO_GetPin(gpio_init_table[i].name);
-
-        GPIO_HAL_DisableClock(pin);
+        GPIO_HAL_Pin_t pin = GPIO_GetPin(gpio_init_table[i].name);
+        if (pin.port != NULL)
+        {
+            GPIO_HAL_DisableClock(pin);
+        }
     }
 }
-
 
 void GPIO_Write(GPIO_Name_t name, GPIO_State_t state)
 {
     GPIO_HAL_Pin_t pin = GPIO_GetPin(name);
-    GPIO_HAL_Write(pin, ToHalState(state));
+    if (pin.port != NULL)
+    {
+        GPIO_HAL_Write(pin, ToHalState(state));
+    }
 }
 
 GPIO_State_t GPIO_Read(GPIO_Name_t name)
 {
     GPIO_HAL_Pin_t pin = GPIO_GetPin(name);
-    return (GPIO_HAL_Read(pin) == GPIO_HAL_HIGH) ? GPIO_HIGH : GPIO_LOW;
+    if ((pin.port != NULL) && (GPIO_HAL_Read(pin) == GPIO_HAL_HIGH))
+    {
+        return GPIO_HIGH;
+    }
+
+    return GPIO_LOW;
 }
 
 void GPIO_Toggle(GPIO_Name_t name)
 {
     GPIO_HAL_Pin_t pin = GPIO_GetPin(name);
-    GPIO_HAL_Toggle(pin);
+    if (pin.port != NULL)
+    {
+        GPIO_HAL_Toggle(pin);
+    }
 }
 
 void GPIO_Ioctl(GPIO_Name_t name, GPIO_IoctlCmd_t cmd, const void *arg)
 {
     GPIO_HAL_Pin_t pin = GPIO_GetPin(name);
+
+    if ((pin.port == NULL) || (arg == NULL && cmd != GPIO_IOCTL_LOCK))
+    {
+        return;
+    }
 
     switch (cmd)
     {
@@ -313,8 +320,6 @@ void GPIO_Ioctl(GPIO_Name_t name, GPIO_IoctlCmd_t cmd, const void *arg)
             break;
 
         default:
-            /* Unknown command: ignored. Consider a Fault/Debug
-               service hook here once Services/Fault exists. */
             break;
     }
 }
