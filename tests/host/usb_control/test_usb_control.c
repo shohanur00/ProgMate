@@ -946,6 +946,9 @@ static void TestBusResetCancelsPendingNonControlTransfers(void)
     assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
                                  sizeof(buffer)) == USB_STATUS_BUSY);
     assert(mock.transfer_count == 1U);
+    assert(USB_Endpoint_Open(&device, 0x02U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_BUSY);
+    assert(CountOpenEndpoints(&device) == 3U);
 
     /*
      * A subsequent event retries reset recovery. The non-control transfer is
