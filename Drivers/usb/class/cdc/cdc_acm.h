@@ -2,6 +2,8 @@
 #define CDC_ACM_H
 #include <stdint.h>
 #include "../usb_class.h"
+#include "cdc_descriptors.h"
+#include "../../core/usb_device.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -15,6 +17,8 @@ typedef struct {
     uint8_t parity;
     uint8_t data_bits;
 } CDC_ACM_LineCoding_t;
+typedef void (*CDC_ACM_RxCallback_t)(void *context, const uint8_t *data, uint16_t length);
+typedef void (*CDC_ACM_TxCallback_t)(void *context, USB_Status_t status);
 typedef struct {
     CDC_ACM_LineCoding_t line_coding;
     uint8_t dtr;
@@ -22,10 +26,19 @@ typedef struct {
     uint8_t initialized;
     uint8_t line_coding_buffer[CDC_ACM_LINE_CODING_LENGTH];
     uint8_t control_in_buffer[CDC_ACM_LINE_CODING_LENGTH];
+    USB_Device_t *device;
+    CDC_ACM_RxCallback_t rx_callback;
+    CDC_ACM_TxCallback_t tx_callback;
+    void *io_context;
+    uint8_t rx_buffer[CDC_ACM_FS_BULK_MAX_PACKET_SIZE];
+    uint8_t rx_open, tx_open, rx_armed, tx_busy, configured;
 } CDC_ACM_t;
 /* Initialize context to 115200-8-N-1 before USB_Device_Init(). */
 void CDC_ACM_ContextInit(CDC_ACM_t *cdc);
 const USB_ClassDriver_t *CDC_ACM_GetClassDriver(void);
+void CDC_ACM_SetIoCallbacks(CDC_ACM_t *cdc, CDC_ACM_RxCallback_t rx_callback, CDC_ACM_TxCallback_t tx_callback, void *context);
+USB_Status_t CDC_ACM_SetConfiguration(void *context, uint8_t configuration);
+USB_Status_t CDC_ACM_Transmit(CDC_ACM_t *cdc, const uint8_t *data, uint16_t length);
 USB_Status_t CDC_ACM_SetupRequest(void *context,
                                   const USB_SetupPacket_t *setup);
 USB_Status_t CDC_ACM_ControlInPrepare(void *context,
