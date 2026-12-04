@@ -1459,6 +1459,24 @@ static void TestDeviceStopRetriesAfterTransferCancelFailure(void)
     assert(device.initialized != 0U);
     assert(device.started == 0U);
     assert(USB_Device_Start(&device) == USB_STATUS_BUSY);
+
+    /*
+     * A queued completion after disconnect must not reach EP0 or the class
+     * driver while Stop() is waiting to cancel the transfer.
+     */
+    {
+        USB_Event_t event = {0};
+        uint8_t class_event_count = mock.class_event_count;
+
+        event.type = USB_EVENT_DATA_OUT;
+        event.endpoint_address = 0x00U;
+        event.data = mock.out_data;
+        event.data_length = 8U;
+        assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_BUSY);
+        assert(mock.class_event_count == class_event_count);
+        assert(device.control_out_buffer == mock.out_data);
+    }
+
     assert(device.control_out_buffer == mock.out_data);
     assert(mock.out_cancel_count == 0U);
     assert(mock.class_deinit_count == 0U);
