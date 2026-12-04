@@ -193,13 +193,19 @@ static void Test_VerifyBoundsUseRuntimeCapacity(void)
     Test_Reset();
     s_flash[(16UL * 1024UL / sizeof(uint32_t)) - 1U] = expected[0];
 
+    /* The final 32-bit word is valid; a two-word read from there is not. */
     assert(STM32G0_Flash_Verify(&context,
            STM32G0_FLASH_START + (16UL * 1024UL) - 4UL,
-           expected, 2U, &mismatches) == SWD_STATUS_OK);
+           expected, 1U, &mismatches) == SWD_STATUS_OK);
     assert(mismatches == 0U);
     assert(s_read_block_calls == 1U);
 
     mismatches = 99U;
+    assert(STM32G0_Flash_Verify(&context,
+           STM32G0_FLASH_START + (16UL * 1024UL) - 4UL,
+           expected, 2U, &mismatches) == SWD_STATUS_INVALID_PARAM);
+    assert(s_read_block_calls == 1U);
+
     assert(STM32G0_Flash_Verify(&context,
            STM32G0_FLASH_START + (16UL * 1024UL),
            expected, 1U, &mismatches) == SWD_STATUS_INVALID_PARAM);
