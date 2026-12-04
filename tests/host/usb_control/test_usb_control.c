@@ -879,13 +879,13 @@ static void TestNewSetupStopsWhenClearStallFails(void)
     assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
     assert(mock.clear_stall_count == 1U);
     assert(mock.transfer_count == transfers_before);
-    assert(device.control_stage == USB_CONTROL_STAGE_IDLE);
+    assert(device.control_stage == 0U); /* IDLE */
 
     /* A later SETUP retries both clear-stall operations and proceeds. */
     assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
     assert(mock.clear_stall_count == 3U);
     assert(mock.transfer_count == (uint8_t)(transfers_before + 1U));
-    assert(device.control_stage == USB_CONTROL_STAGE_DATA_IN);
+    assert(device.control_stage == 1U); /* DATA_IN */
 }
 
 static void TestPendingOutCancellationFailureCanBeRetried(void)
