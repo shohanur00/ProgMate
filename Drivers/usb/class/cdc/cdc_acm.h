@@ -1,0 +1,36 @@
+#ifndef CDC_ACM_H
+#define CDC_ACM_H
+#include <stdint.h>
+#include "../usb_class.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define CDC_ACM_REQUEST_SET_LINE_CODING 0x20U
+#define CDC_ACM_REQUEST_SET_CONTROL_LINE_STATE 0x22U
+#define CDC_ACM_CONTROL_INTERFACE 0U
+#define CDC_ACM_LINE_CODING_LENGTH 7U
+typedef struct {
+    uint32_t baud_rate;
+    uint8_t stop_bits;
+    uint8_t parity;
+    uint8_t data_bits;
+} CDC_ACM_LineCoding_t;
+typedef struct {
+    CDC_ACM_LineCoding_t line_coding;
+    uint8_t dtr;
+    uint8_t rts;
+    uint8_t initialized;
+} CDC_ACM_t;
+/* Initialize context to 115200-8-N-1 before USB_Device_Init(). */
+void CDC_ACM_ContextInit(CDC_ACM_t *cdc);
+const USB_ClassDriver_t *CDC_ACM_GetClassDriver(void);
+USB_Status_t CDC_ACM_SetupRequest(void *context,
+                                  const USB_SetupPacket_t *setup);
+USB_Status_t CDC_ACM_ControlOutPrepare(void *context,
+    const USB_SetupPacket_t *setup, uint8_t **buffer, uint16_t *capacity);
+USB_Status_t CDC_ACM_ControlOutComplete(void *context,
+    const USB_SetupPacket_t *setup, const uint8_t *data, uint16_t length);
+#ifdef __cplusplus
+}
+#endif
+#endif
