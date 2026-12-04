@@ -172,6 +172,23 @@ USB_Status_t USB_Device_Stop(USB_Device_t *device)
     return USB_STATUS_OK;
 }
 
+static uint8_t USB_Device_IsEndpointOpen(const USB_Device_t *device,
+                                             uint8_t endpoint_address)
+{
+    uint32_t i;
+
+    for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
+    {
+        if ((device->endpoints[i].is_open != 0U) &&
+            (device->endpoints[i].address == endpoint_address))
+        {
+            return 1U;
+        }
+    }
+
+    return 0U;
+}
+
 USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
                                 const USB_Event_t *event)
 {
@@ -199,6 +216,18 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
         {
             return status;
         }
+    }
+
+    /*
+     * Completion events are meaningful only while their endpoint is open.
+     * Ignore late or malformed events for endpoints that have been closed;
+     * in particular, do not expose them to a class driver after teardown.
+     */
+    if (((event->type == USB_EVENT_DATA_IN) ||
+         (event->type == USB_EVENT_DATA_OUT)) &&
+        (USB_Device_IsEndpointOpen(device, event->endpoint_address) == 0U))
+    {
+        return USB_STATUS_OK;
     }
 
     if (event->type == USB_EVENT_BUS_RESET)
