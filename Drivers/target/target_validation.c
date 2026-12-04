@@ -83,7 +83,15 @@ SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
     if ((target->program_unit_bytes == 0U) ||
         (target->program_alignment_bytes == 0U) ||
         (meta->program_unit_bytes != target->program_unit_bytes) ||
-        (target->program_mode != TARGET_FLASH_PROGRAM_STANDARD) ||
+        ((target->program_mode != TARGET_FLASH_PROGRAM_STANDARD) &&
+         (target->program_mode != TARGET_FLASH_PROGRAM_FAST) &&
+         (target->program_mode != TARGET_FLASH_PROGRAM_BURST)) ||
+        ((target->program_mode == TARGET_FLASH_PROGRAM_STANDARD) &&
+         (target->ops->program == NULL)) ||
+        ((target->program_mode == TARGET_FLASH_PROGRAM_FAST) &&
+         (target->ops->program_fast == NULL)) ||
+        ((target->program_mode == TARGET_FLASH_PROGRAM_BURST) &&
+         (target->ops->program_burst == NULL)) ||
         ((target->program_flags & ~(TARGET_FLASH_FLAG_REQUIRES_ERASED |
                                     TARGET_FLASH_FLAG_SUPPORTS_PARTIAL_WRITE)) != 0U) ||
         (meta->image_size > (UINT32_MAX - (uint32_t)(target->program_unit_bytes - 1U))))
@@ -141,6 +149,10 @@ SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
             meta->package_flags & TARGET_PACKAGE_FLAG_MASS_ERASE;
         const uint16_t page_erase =
             meta->package_flags & TARGET_PACKAGE_FLAG_PAGE_ERASE;
+
+        if (((target->program_flags & TARGET_FLASH_FLAG_REQUIRES_ERASED) != 0U) &&
+            (mass_erase == 0U) && (page_erase == 0U))
+            return Validation_Fail(report, TARGET_VALIDATION_CAPABILITY_MISMATCH);
 
         if (((meta->package_flags & ~(TARGET_PACKAGE_FLAG_VERIFY |
                                       TARGET_PACKAGE_FLAG_MASS_ERASE |
