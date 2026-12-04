@@ -6,6 +6,8 @@
 #include "Drivers/target/stm32/stm32g0/stm32g0_flash.h"
 #include "Drivers/swd/mem/swd_mem.h"
 #include "Drivers/timecore/timecore.h"
+#include "Drivers/target/target_validation.h"
+#include "Drivers/swd/test/target_image.h"
 
 #define TEST_CPUID_ADDRESS       0xE000ED00UL
 #define TEST_DBGMCU_IDCODE_ADDR  0x40015800UL
@@ -13,6 +15,7 @@
 
 #define TEST_DEVICE_ID_G030      0x0466UL
 #define TEST_FLASH_SIZE_KB       32UL
+#define TEST_FLASH_MAX_BYTES     (64UL * 1024UL)
 #define TEST_SRAM_SIZE_BYTES     (8UL * 1024UL)
 
 static uint32_t s_dp_idcode;
@@ -39,7 +42,7 @@ static STM32G0_FlashContext_t Test_MakeStaleContext(void)
     STM32G0_FlashContext_t context =
     {
         .flash_size_bytes = 16UL * 1024UL,
-        .max_flash_bytes = 32UL * 1024UL,
+        .max_flash_bytes = TEST_FLASH_MAX_BYTES,
         .sram_size_bytes = TEST_SRAM_SIZE_BYTES,
         .page_size_bytes = 2048UL,
         .bank_layout = STM32G0_BANK_LAYOUT_SINGLE
@@ -140,7 +143,7 @@ static void Test_ValidG030F6Identity(void)
     assert(info.sram_size_bytes == TEST_SRAM_SIZE_BYTES);
 
     assert(context.flash_size_bytes == 32UL * 1024UL);
-    assert(context.max_flash_bytes == 32UL * 1024UL);
+    assert(context.max_flash_bytes == TEST_FLASH_MAX_BYTES);
     assert(context.sram_size_bytes == TEST_SRAM_SIZE_BYTES);
     assert(context.page_size_bytes == STM32G0_FLASH_ERASE_UNIT);
     assert(context.bank_layout == STM32G0_BANK_LAYOUT_SINGLE);
@@ -172,7 +175,7 @@ static void Test_UnsupportedFlashSizeRejectedAndCleared(void)
     STM32G0_FlashContext_t context = Test_MakeStaleContext();
     Target_RuntimeInfo_t info = {0};
 
-    Test_SetIdentity(TEST_DEVICE_ID_G030, 0x1000UL, 64UL);
+    Test_SetIdentity(TEST_DEVICE_ID_G030, 0x1000UL, 48UL);
 
     assert(Test_ReadIdentity(&context, &info) == SWD_STATUS_INVALID_PARAM);
     assert(context.flash_size_bytes == 0U);
@@ -181,6 +184,39 @@ static void Test_UnsupportedFlashSizeRejectedAndCleared(void)
     assert(context.page_size_bytes == 0U);
     assert(context.bank_layout == STM32G0_BANK_LAYOUT_UNKNOWN);
     assert(info.flash_size_bytes == 0U);
+}
+
+
+static void Test_ValidG030X8Identity(void)
+{
+    STM32G0_FlashContext_t context = {0};
+    Target_RuntimeInfo_t info = {0};
+
+    Test_SetIdentity(TEST_DEVICE_ID_G030, 0x1000UL, 64UL);
+    assert(Test_ReadIdentity(&context, &info) == SWD_STATUS_OK);
+
+    assert(info.flash_size_bytes == 64UL * 1024UL);
+    assert(info.sram_size_bytes == TEST_SRAM_SIZE_BYTES);
+    assert(context.flash_size_bytes == 64UL * 1024UL);
+    assert(context.max_flash_bytes == 64UL * 1024UL);
+    assert(context.sram_size_bytes == TEST_SRAM_SIZE_BYTES);
+    assert(context.page_size_bytes == STM32G0_FLASH_ERASE_UNIT);
+    assert(context.bank_layout == STM32G0_BANK_LAYOUT_SINGLE);
+    assert(STM32G0_FlashTarget.flash_size == TEST_FLASH_MAX_BYTES);
+    assert(STM32G0_FlashTarget.sram_size == TEST_SRAM_SIZE_BYTES);
+}
+
+static void Test_G030F6PackageMetadataUnchanged(void)
+{
+    Target_ValidationReport_t report = {0};
+
+    Test_SetIdentity(TEST_DEVICE_ID_G030, 0x1000UL, 32UL);
+    assert(Target_ValidatePackageMetadata(&STM32G0_FlashTarget,
+                                          &g_target_package.metadata,
+                                          &report) == SWD_STATUS_OK);
+    assert(report.result == TARGET_VALIDATION_PASS);
+    assert(report.actual.flash_size_bytes == 32UL * 1024UL);
+    assert(report.actual.sram_size_bytes == TEST_SRAM_SIZE_BYTES);
 }
 
 static void Test_FailedReprobeClearsPreviousSelection(void)
@@ -212,6 +248,8 @@ static void Test_FailedReprobeClearsPreviousSelection(void)
 int main(void)
 {
     Test_ValidG030F6Identity();
+    Test_ValidG030X8Identity();
+    Test_G030F6PackageMetadataUnchanged();
     Test_UnknownDeviceRejectedAndCleared();
     Test_UnsupportedFlashSizeRejectedAndCleared();
     Test_FailedReprobeClearsPreviousSelection();
