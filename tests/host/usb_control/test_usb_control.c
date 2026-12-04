@@ -1926,6 +1926,15 @@ static void TestClassControlInDataStage(void)
     assert(mock.last_buffer[0]==0x00U && mock.last_buffer[1]==0xC2U);
     assert(mock.last_buffer[2]==0x01U && mock.last_buffer[6]==8U);
     SendInComplete(&device);
+    /* Control-IN completes with a zero-length STATUS OUT stage. */
+    assert(device.control_stage==5U);
+    {
+        USB_Event_t event={0};
+        event.type=USB_EVENT_DATA_OUT;
+        event.endpoint_address=0x00U;
+        event.data_length=0U;
+        assert(USB_Device_OnEvent(&device,&event)==USB_STATUS_OK);
+    }
     assert(device.control_stage==0U);
 }
 
