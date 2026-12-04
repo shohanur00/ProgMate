@@ -343,6 +343,20 @@ static void TestSetAddressAndConfiguration(void)
     assert(mock.last_configuration == 5U);
     assert(device.state == USB_DEVICE_STATE_CONFIGURED);
     assert(device.control_configuration == 5U);
+
+    /* Unconfiguration must close every non-control endpoint. */
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+    assert(USB_Endpoint_Open(&device, 0x81U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+    assert(CountOpenEndpoints(&device) == 4U);
+
+    SendSetup(&device, 0x00U, 0x09U, 0U, 0U, 0U);
+    SendInComplete(&device);
+    assert(device.control_configuration == 0U);
+    assert(device.state == USB_DEVICE_STATE_ADDRESSED);
+    assert(CountOpenEndpoints(&device) == 2U);
+    assert(mock.close_count == 2U);
 }
 
 static void TestInvalidConfigurationStalls(void)
