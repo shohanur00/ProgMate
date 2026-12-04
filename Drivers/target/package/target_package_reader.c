@@ -88,7 +88,6 @@ Target_PackageReaderStatus_t Target_PackageReader_Open(
         (metadata.protocol_id != TARGET_PACKAGE_PROTOCOL_SWD) ||
         (metadata.image_size == 0U) ||
         (metadata.image_offset != TARGET_PACKAGE_HEADER_SIZE) ||
-        ((metadata.image_size % sizeof(uint32_t)) != 0U) ||
         (metadata.image_size > (UINT32_MAX - metadata.image_offset)))
     {
         return Reader_Fail(reader, report,
