@@ -138,10 +138,10 @@ static void USB_G431_EPUpdate(uint8_t ep, uint16_t tx_status,
     uint16_t old = *reg;
     uint16_t value = (uint16_t)(old & USB_EPREG_MASK);
 
-    if ((clear_rx_ctr == 0U) && ((old & USB_EP_CTR_RX) != 0U))
-        value |= USB_EP_CTR_RX;
-    if ((clear_tx_ctr == 0U) && ((old & USB_EP_CTR_TX) != 0U))
-        value |= USB_EP_CTR_TX;
+    if (clear_rx_ctr != 0U) value &= (uint16_t)~USB_EP_CTR_RX;
+    else if ((old & USB_EP_CTR_RX) != 0U) value |= USB_EP_CTR_RX;
+    if (clear_tx_ctr != 0U) value &= (uint16_t)~USB_EP_CTR_TX;
+    else if ((old & USB_EP_CTR_TX) != 0U) value |= USB_EP_CTR_TX;
 
     if (reset_rx_toggle != 0U)
         value |= (uint16_t)(old & USB_EP_DTOG_RX);
@@ -324,8 +324,16 @@ static USB_Status_t USB_G431_EndpointOpen(void *context, uint8_t address,
 
     if (ep == 0U)
     {
-        if (in != 0U) endpoint->tx_mps = max_packet_size;
-        else endpoint->rx_mps = max_packet_size;
+        if (in != 0U)
+        {
+            endpoint->tx_mps = max_packet_size;
+            endpoint->tx_open = 1U;
+        }
+        else
+        {
+            endpoint->rx_mps = max_packet_size;
+            endpoint->rx_open = 1U;
+        }
     }
     else if (in != 0U)
     {
