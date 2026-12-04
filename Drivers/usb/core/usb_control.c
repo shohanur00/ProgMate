@@ -191,6 +191,23 @@ static USB_Status_t USB_Control_Abort(USB_Device_t *device,
         USB_Control_ClearPendingOut(device);
     }
 
+    if ((device->control_stage ==
+         USB_CONTROL_STAGE_DEFERRED_CONFIGURATION) &&
+        (device->config.set_configuration != NULL))
+    {
+        /*
+         * Configuration resources were prepared before the status stage.
+         * If a new SETUP/reset aborts that request, restore the active
+         * configuration before discarding the pending value.
+         */
+        if (device->config.set_configuration(
+                device->config.configuration_context,
+                device->control_configuration) != USB_STATUS_OK)
+        {
+            in_status = USB_STATUS_ERROR;
+        }
+    }
+
     device->control_stage = USB_CONTROL_STAGE_IDLE;
     device->control_transfer_length = 0U;
     device->control_zlp_pending = 0U;
@@ -401,8 +418,39 @@ static USB_Status_t USB_Control_HandleStandard(USB_Device_t *device)
                 return USB_Control_Stall(device);
             }
             device->control_pending_configuration = (uint8_t)setup->wValue;
-            return USB_Control_StatusIn(
-                device, USB_CONTROL_STAGE_DEFERRED_CONFIGURATION);
+            /*
+             * Prepare class/endpoint resources before acknowledging the
+             * request. The callback must leave the previous configuration
+             * intact when it reports failure; USB_Control_Abort restores it
+             * if this control transfer is superseded before STATUS IN.
+             */
+            if (device->config.set_configuration != NULL)
+            {
+                USB_Status_t status = device->config.set_configuration(
+                    device->config.configuration_context,
+                    device->control_pending_configuration);
+                if (status != USB_STATUS_OK)
+                {
+                    device->control_pending_configuration = 0U;
+                    return USB_Control_Stall(device);
+                }
+            }
+
+            {
+                USB_Status_t status = USB_Control_StatusIn(
+                    device, USB_CONTROL_STAGE_DEFERRED_CONFIGURATION);
+                if (status != USB_STATUS_OK)
+                {
+                    if (device->config.set_configuration != NULL)
+                    {
+                        (void)device->config.set_configuration(
+                            device->config.configuration_context,
+                            device->control_configuration);
+                    }
+                    device->control_pending_configuration = 0U;
+                }
+                return status;
+            }
 
         case USB_REQ_GET_STATUS:
             if (((setup->bmRequestType & USB_REQ_DIR_IN) == 0U) ||
@@ -614,12 +662,6 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
         if (device->control_stage == USB_CONTROL_STAGE_DEFERRED_CONFIGURATION)
         {
             USB_Status_t status = USB_STATUS_OK;
-            if (device->config.set_configuration != NULL)
-            {
-                status = device->config.set_configuration(
-                    device->config.configuration_context,
-                    device->control_pending_configuration);
-            }
             if ((status == USB_STATUS_OK) &&
                 (device->control_pending_configuration == 0U))
             {
