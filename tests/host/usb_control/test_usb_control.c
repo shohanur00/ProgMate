@@ -566,6 +566,60 @@ static void TestConfigurationStatusSubmitFailureRollsBack(void)
     assert(device.control_pending_configuration == 0U);
 }
 
+static void TestConfigurationSubmitAndRollbackFailureCanBeRetried(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event = {0};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.get_descriptor = Mock_GetConfigurationDescriptor;
+    config.configuration_count = 1U;
+    config.set_configuration = Mock_SetConfiguration;
+    config.configuration_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    SendSetup(&device, 0x00U, 0x05U, 4U, 0U, 0U);
+    SendInComplete(&device);
+
+    /* Prepare configuration 5, but fail its STATUS IN submission. */
+    mock.fail_transfer_enabled = 1U;
+    mock.fail_transfer_endpoint = 0x80U;
+    mock.fail_transfer_length = 0U;
+    mock.fail_configuration_enabled = 1U;
+    mock.fail_configuration_value = 0U;
+
+    event.type = USB_EVENT_SETUP;
+    event.setup.bmRequestType = 0x00U;
+    event.setup.bRequest = 0x09U;
+    event.setup.wValue = 5U;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
+
+    /* Failed rollback must retain the transaction for a later retry. */
+    assert(device.control_stage == 7U);
+    assert(device.control_pending_configuration == 5U);
+    assert(device.control_configuration == 0U);
+    assert(mock.configuration_count == 2U);
+    assert(mock.last_configuration == 0U);
+
+    /* A new SETUP retries rollback before handling the new request. */
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_SETUP;
+    event.setup.bmRequestType = 0x80U;
+    event.setup.bRequest = 0x08U;
+    event.setup.wLength = 1U;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+
+    assert(mock.configuration_count == 3U);
+    assert(mock.last_configuration == 0U);
+    assert(device.control_configuration == 0U);
+    assert(device.control_pending_configuration == 0U);
+    assert(device.control_stage == 1U); /* GET_CONFIGURATION DATA IN */
+}
+
 static void TestInvalidConfigurationStalls(void)
 {
     MockUsb_t mock = {0};
@@ -1717,6 +1771,7 @@ int main(void)
     TestConfigurationRollbackFailureCanBeRetried();
     TestConfigurationCommitSurvivesEndpointCloseFailure();
     TestConfigurationStatusSubmitFailureRollsBack();
+    TestConfigurationSubmitAndRollbackFailureCanBeRetried();
     TestInvalidConfigurationStalls();
     TestGetDescriptorAndStatusStages();
     TestControlInZlpForPacketAlignedShortResponse();
