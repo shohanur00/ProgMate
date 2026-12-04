@@ -41,6 +41,11 @@ static const uint8_t g_device_descriptor[] =
     0x34U, 0x12U, 0x78U, 0x56U, 0x00U, 0x01U, 1U, 2U, 3U, 1U
 };
 
+static const uint8_t g_configuration_descriptor[] =
+{
+    9U, 2U, 9U, 0U, 0U, 5U, 0U, 0x80U, 50U
+};
+
 static USB_Status_t Mock_Init(void *context)
 {
     (void)context;
@@ -164,6 +169,22 @@ static USB_Status_t Mock_GetDescriptor(void *context, uint8_t type,
     {
         return USB_STATUS_UNSUPPORTED;
     }
+    return USB_STATUS_OK;
+}
+
+static USB_Status_t Mock_GetConfigurationDescriptor(
+    void *context, uint8_t type, uint8_t index, uint16_t language,
+    const uint8_t **descriptor, uint16_t *length)
+{
+    (void)context;
+    (void)language;
+    if ((type != 2U) || (index != 0U) ||
+        (descriptor == NULL) || (length == NULL))
+    {
+        return USB_STATUS_UNSUPPORTED;
+    }
+    *descriptor = g_configuration_descriptor;
+    *length = (uint16_t)sizeof(g_configuration_descriptor);
     return USB_STATUS_OK;
 }
 
@@ -296,6 +317,8 @@ static void TestSetAddressAndConfiguration(void)
 
     config.hal = &g_mock_hal;
     config.hal_context = &mock;
+    config.get_descriptor = Mock_GetConfigurationDescriptor;
+    config.configuration_count = 1U;
     config.set_configuration = Mock_SetConfiguration;
     config.configuration_context = &mock;
 
@@ -314,12 +337,12 @@ static void TestSetAddressAndConfiguration(void)
     assert(device.address == 7U);
     assert(device.state == USB_DEVICE_STATE_ADDRESSED);
 
-    SendSetup(&device, 0x00U, 0x09U, 1U, 0U, 0U);
+    SendSetup(&device, 0x00U, 0x09U, 5U, 0U, 0U);
     SendInComplete(&device);
     assert(mock.configuration_count == 1U);
-    assert(mock.last_configuration == 1U);
+    assert(mock.last_configuration == 5U);
     assert(device.state == USB_DEVICE_STATE_CONFIGURED);
-    assert(device.control_configuration == 1U);
+    assert(device.control_configuration == 5U);
 }
 
 static void TestInvalidConfigurationStalls(void)
@@ -330,6 +353,8 @@ static void TestInvalidConfigurationStalls(void)
 
     config.hal = &g_mock_hal;
     config.hal_context = &mock;
+    config.get_descriptor = Mock_GetConfigurationDescriptor;
+    config.configuration_count = 1U;
     assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
     SendBusReset(&device);
 
