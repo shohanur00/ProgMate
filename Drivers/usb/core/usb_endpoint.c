@@ -1,11 +1,174 @@
-/* Endpoint state management and HAL dispatch. */
+/**
+ * @file usb_endpoint.c
+ * @brief Endpoint state management and HAL dispatch.
+ */
+
 #include "usb_endpoint.h"
 #include "usb_device.h"
+
 #include <stddef.h>
-static USB_Endpoint_t *USB_EP_Find(USB_Device_t *d,uint8_t a) { uint32_t i; for(i=0U;i<USB_DEVICE_MAX_ENDPOINTS;i++) if((d->endpoints[i].is_open!=0U)&&(d->endpoints[i].address==a)) return &d->endpoints[i]; return NULL; }
-static USB_Endpoint_t *USB_EP_Free(USB_Device_t *d) { uint32_t i; for(i=0U;i<USB_DEVICE_MAX_ENDPOINTS;i++) if(d->endpoints[i].is_open==0U) return &d->endpoints[i]; return NULL; }
-USB_Status_t USB_Endpoint_Open(USB_Device_t *d,uint8_t a,USB_EndpointType_t t,uint16_t m,uint8_t i) { if((d==NULL)||(d->initialized==0U)||(m==0U)||((a&0x70U)!=0U)) return USB_STATUS_INVALID_PARAM; if(USB_EP_Find(d,a)!=NULL) return USB_STATUS_BUSY; USB_Endpoint_t *e=USB_EP_Free(d); if(e==NULL) return USB_STATUS_NO_MEMORY; USB_Status_t s=d->config.hal->endpoint_open(d->config.hal_context,a,t,m,i); if(s!=USB_STATUS_OK) return s; e->address=a; e->type=t; e->max_packet_size=m; e->interval=i; e->is_open=1U; return USB_STATUS_OK; }
-USB_Status_t USB_Endpoint_Close(USB_Device_t *d,uint8_t a) { if((d==NULL)||(d->initialized==0U)) return USB_STATUS_NOT_INITIALIZED; USB_Endpoint_t *e=USB_EP_Find(d,a); if(e==NULL) return USB_STATUS_INVALID_PARAM; USB_Status_t s=d->config.hal->endpoint_close(d->config.hal_context,a); if(s==USB_STATUS_OK) e->is_open=0U; return s; }
-USB_Status_t USB_Endpoint_Transfer(USB_Device_t *d,uint8_t a,uint8_t *b,uint16_t n) { if((d==NULL)||(d->initialized==0U)) return USB_STATUS_NOT_INITIALIZED; if((b==NULL)&&(n!=0U)) return USB_STATUS_INVALID_PARAM; if(USB_EP_Find(d,a)==NULL) return USB_STATUS_INVALID_PARAM; return d->config.hal->transfer_submit(d->config.hal_context,a,b,n); }
-USB_Status_t USB_Endpoint_Stall(USB_Device_t *d,uint8_t a) { if((d==NULL)||(d->initialized==0U)) return USB_STATUS_NOT_INITIALIZED; if(USB_EP_Find(d,a)==NULL) return USB_STATUS_INVALID_PARAM; return d->config.hal->endpoint_stall(d->config.hal_context,a); }
-USB_Status_t USB_Endpoint_ClearStall(USB_Device_t *d,uint8_t a) { if((d==NULL)||(d->initialized==0U)) return USB_STATUS_NOT_INITIALIZED; if(USB_EP_Find(d,a)==NULL) return USB_STATUS_INVALID_PARAM; return d->config.hal->endpoint_clear_stall(d->config.hal_context,a); }
+
+static USB_Endpoint_t *USB_EP_Find(USB_Device_t *device,
+                                  uint8_t endpoint_address)
+{
+    uint32_t i;
+
+    for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
+    {
+        if ((device->endpoints[i].is_open != 0U) &&
+            (device->endpoints[i].address == endpoint_address))
+        {
+            return &device->endpoints[i];
+        }
+    }
+
+    return NULL;
+}
+
+static USB_Endpoint_t *USB_EP_FindFree(USB_Device_t *device)
+{
+    uint32_t i;
+
+    for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
+    {
+        if (device->endpoints[i].is_open == 0U)
+        {
+            return &device->endpoints[i];
+        }
+    }
+
+    return NULL;
+}
+
+USB_Status_t USB_Endpoint_Open(USB_Device_t *device,
+                               uint8_t endpoint_address,
+                               USB_EndpointType_t type,
+                               uint16_t max_packet_size,
+                               uint8_t interval)
+{
+    if ((device == NULL) || (device->initialized == 0U) ||
+        (max_packet_size == 0U) ||
+        ((endpoint_address & 0x70U) != 0U))
+    {
+        return USB_STATUS_INVALID_PARAM;
+    }
+
+    if (USB_EP_Find(device, endpoint_address) != NULL)
+    {
+        return USB_STATUS_BUSY;
+    }
+
+    USB_Endpoint_t *endpoint = USB_EP_FindFree(device);
+
+    if (endpoint == NULL)
+    {
+        return USB_STATUS_NO_MEMORY;
+    }
+
+    USB_Status_t status = device->config.hal->endpoint_open(
+        device->config.hal_context,
+        endpoint_address,
+        type,
+        max_packet_size,
+        interval);
+
+    if (status != USB_STATUS_OK)
+    {
+        return status;
+    }
+
+    endpoint->address = endpoint_address;
+    endpoint->type = type;
+    endpoint->max_packet_size = max_packet_size;
+    endpoint->interval = interval;
+    endpoint->is_open = 1U;
+
+    return USB_STATUS_OK;
+}
+
+USB_Status_t USB_Endpoint_Close(USB_Device_t *device,
+                                uint8_t endpoint_address)
+{
+    if ((device == NULL) || (device->initialized == 0U))
+    {
+        return USB_STATUS_NOT_INITIALIZED;
+    }
+
+    USB_Endpoint_t *endpoint = USB_EP_Find(device, endpoint_address);
+
+    if (endpoint == NULL)
+    {
+        return USB_STATUS_INVALID_PARAM;
+    }
+
+    USB_Status_t status = device->config.hal->endpoint_close(
+        device->config.hal_context, endpoint_address);
+
+    if (status == USB_STATUS_OK)
+    {
+        endpoint->is_open = 0U;
+    }
+
+    return status;
+}
+
+USB_Status_t USB_Endpoint_Transfer(USB_Device_t *device,
+                                   uint8_t endpoint_address,
+                                   uint8_t *buffer,
+                                   uint16_t length)
+{
+    if ((device == NULL) || (device->initialized == 0U))
+    {
+        return USB_STATUS_NOT_INITIALIZED;
+    }
+
+    if ((buffer == NULL) && (length != 0U))
+    {
+        return USB_STATUS_INVALID_PARAM;
+    }
+
+    if (USB_EP_Find(device, endpoint_address) == NULL)
+    {
+        return USB_STATUS_INVALID_PARAM;
+    }
+
+    return device->config.hal->transfer_submit(
+        device->config.hal_context,
+        endpoint_address,
+        buffer,
+        length);
+}
+
+USB_Status_t USB_Endpoint_Stall(USB_Device_t *device,
+                                uint8_t endpoint_address)
+{
+    if ((device == NULL) || (device->initialized == 0U))
+    {
+        return USB_STATUS_NOT_INITIALIZED;
+    }
+
+    if (USB_EP_Find(device, endpoint_address) == NULL)
+    {
+        return USB_STATUS_INVALID_PARAM;
+    }
+
+    return device->config.hal->endpoint_stall(
+        device->config.hal_context, endpoint_address);
+}
+
+USB_Status_t USB_Endpoint_ClearStall(USB_Device_t *device,
+                                     uint8_t endpoint_address)
+{
+    if ((device == NULL) || (device->initialized == 0U))
+    {
+        return USB_STATUS_NOT_INITIALIZED;
+    }
+
+    if (USB_EP_Find(device, endpoint_address) == NULL)
+    {
+        return USB_STATUS_INVALID_PARAM;
+    }
+
+    return device->config.hal->endpoint_clear_stall(
+        device->config.hal_context, endpoint_address);
+}
