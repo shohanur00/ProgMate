@@ -44,6 +44,10 @@ typedef struct
     /* Byte-oriented API: target drivers enforce their native write unit. */
     SWD_Status_t (*program)(void *context, uint32_t address,
                             const uint8_t *data, uint32_t size_bytes);
+    SWD_Status_t (*program_fast)(void *context, uint32_t address,
+                                 const uint8_t *data, uint32_t size_bytes);
+    SWD_Status_t (*program_burst)(void *context, uint32_t address,
+                                  const uint8_t *data, uint32_t size_bytes);
     SWD_Status_t (*verify)(void *context, uint32_t address,
                            const uint8_t *data, uint32_t size_bytes,
                            uint32_t *mismatches);
