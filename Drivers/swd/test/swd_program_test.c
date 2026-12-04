@@ -7,6 +7,7 @@
 #include "../mem/swd_mem.h"
 #include "storage/ram/storage_ram.h"
 #include "target_image.h"
+#include "../../target/stm32/stm32f4/stm32f4_target.h"
 
 #include "logger/frontend/logger.h"
 #include "progress/progress.h"
@@ -224,4 +225,130 @@ void SWD_TestProgramImage(void)
 
     LOG_INFO(LOG_MODULE_SWD, "Target release/reset: PASS");
     LOG_INFO(LOG_MODULE_SWD, "PROGRAM IMAGE TEST: ALL PASSED");
+}
+
+
+/*
+ * DESTRUCTIVE F4 test: programs the dedicated STM32F401RCT6 test package.
+ * The payload is a small PC13 blink image, but this test intentionally leaves
+ * the target halted because this API is used to validate the F4 Flash driver.
+ */
+void SWD_FlashTestImageF4(void)
+{
+    static uint32_t s_runs = 0U;
+    SWD_Status_t status;
+    uint32_t mismatches = 0xFFFFFFFFUL;
+    Target_ValidationReport_t validation;
+    Storage_Status_t storage_status;
+
+    if (s_runs >= 5U)
+    {
+        return;
+    }
+    s_runs++;
+
+    LOG_INFO(LOG_MODULE_SWD,
+             "STM32F401RCT6 PACKAGE: program %lu bytes, DESTRUCTIVE",
+             (unsigned long)g_target_package_f4.metadata.image_size);
+    LOG_WARNING(LOG_MODULE_SWD,
+                "F4 test payload is a dedicated F401 image; target will remain halted");
+
+    storage_status = Storage_Ram_Init(&s_image_storage,
+                                      &s_image_storage_context,
+                                      g_target_package_f4.image,
+                                      g_target_package_f4.metadata.image_size);
+    if (storage_status != STORAGE_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "F4 image source init: FAIL (%d)", storage_status);
+        return;
+    }
+
+    (void)memset(&s_image_reader, 0, sizeof(s_image_reader));
+    s_image_reader.storage = &s_image_storage;
+    s_image_reader.metadata = g_target_package_f4.metadata;
+    s_image_reader.image_storage_offset = 0U;
+
+    status = SWD_Init();
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "F4 SWD init: FAIL (%d)", status);
+        return;
+    }
+
+    status = SWD_Connect();
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "F4 target connect: FAIL (%d)", status);
+        return;
+    }
+
+    uint32_t dp_idcode = 0U;
+    status = SWD_ReadDPIDCODE(&dp_idcode);
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "F4 DPIDR read: FAIL (%d)", status);
+        return;
+    }
+
+    LOG_INFO(LOG_MODULE_SWD, "F4 target connect: PASS, DPIDR = 0x%08lX",
+             (unsigned long)dp_idcode);
+
+    status = SWD_RequestDebugSystemPower();
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "F4 target power-up: FAIL (%d)", status);
+        return;
+    }
+
+    status = SWD_Mem_Init();
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "F4 MEM-AP init: FAIL (%d)", status);
+        return;
+    }
+
+    Progress_Start(s_program_stages,
+                   (uint8_t)(sizeof(s_program_stages) / sizeof(s_program_stages[0])),
+                   ProgressSink_Serial,
+                   NULL);
+
+    status = SWD_Program_PackageReaderWithProgress(
+        &s_image_reader,
+        s_program_workspace,
+        sizeof(s_program_workspace),
+        &mismatches,
+        OnProgramProgress,
+        NULL,
+        &validation,
+        NULL);
+
+    LOG_INFO(LOG_MODULE_SWD,
+             "F4 package validation: %s, SWD=%d, DPIDR=0x%08lX, CPUID=0x%08lX, DBGMCU_IDCODE=0x%08lX, Flash=%lu bytes",
+             Target_ValidationResultName(validation.result),
+             (int)validation.swd_status,
+             (unsigned long)validation.actual.dp_idcode,
+             (unsigned long)validation.actual.cpuid,
+             (unsigned long)validation.actual.dbg_idcode,
+             (unsigned long)validation.actual.flash_size_bytes);
+
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "F4 package program: FAIL (%d)", status);
+        return;
+    }
+
+    Progress_Finish();
+
+    LOG_INFO(LOG_MODULE_SWD, "F4 package program: PASS, mismatches = %lu",
+             (unsigned long)mismatches);
+
+    if (mismatches != 0U)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "F4 package verification: FAIL");
+        return;
+    }
+
+    LOG_INFO(LOG_MODULE_SWD, "F4 package verification: PASS");
+    LOG_INFO(LOG_MODULE_SWD,
+             "F4 target remains halted; SWD_Program_RunTarget() was intentionally not called");
 }
