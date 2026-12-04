@@ -109,6 +109,13 @@ USB_Status_t USB_Endpoint_Close(USB_Device_t *device,
         return status;
     }
 
+    /*
+     * Cancellation succeeded, so this endpoint is quiescent. Keep it
+     * registered but block new operations until the hardware close succeeds;
+     * a failed close can then be retried without reopening transfer access.
+     */
+    endpoint->closing = 1U;
+
     status = device->config.hal->endpoint_close(
         device->config.hal_context, endpoint_address);
 
@@ -116,6 +123,7 @@ USB_Status_t USB_Endpoint_Close(USB_Device_t *device,
     {
         endpoint->is_open = 0U;
         endpoint->halted = 0U;
+        endpoint->closing = 0U;
     }
 
     return status;
@@ -148,7 +156,8 @@ USB_Status_t USB_Endpoint_Transfer(USB_Device_t *device,
      * must remain quiescent until CLEAR_FEATURE successfully clears the halt.
      */
     if ((device->state == USB_DEVICE_STATE_SUSPENDED) ||
-        (endpoint->halted != 0U))
+        (endpoint->halted != 0U) ||
+        (endpoint->closing != 0U))
     {
         return USB_STATUS_BUSY;
     }
@@ -168,9 +177,14 @@ USB_Status_t USB_Endpoint_Stall(USB_Device_t *device,
         return USB_STATUS_NOT_INITIALIZED;
     }
 
-    if (USB_EP_Find(device, endpoint_address) == NULL)
+    USB_Endpoint_t *endpoint = USB_EP_Find(device, endpoint_address);
+    if (endpoint == NULL)
     {
         return USB_STATUS_INVALID_PARAM;
+    }
+    if (endpoint->closing != 0U)
+    {
+        return USB_STATUS_BUSY;
     }
 
     USB_Status_t status = device->config.hal->endpoint_stall(
@@ -193,9 +207,14 @@ USB_Status_t USB_Endpoint_ClearStall(USB_Device_t *device,
         return USB_STATUS_NOT_INITIALIZED;
     }
 
-    if (USB_EP_Find(device, endpoint_address) == NULL)
+    USB_Endpoint_t *endpoint = USB_EP_Find(device, endpoint_address);
+    if (endpoint == NULL)
     {
         return USB_STATUS_INVALID_PARAM;
+    }
+    if (endpoint->closing != 0U)
+    {
+        return USB_STATUS_BUSY;
     }
 
     USB_Status_t status = device->config.hal->endpoint_clear_stall(
