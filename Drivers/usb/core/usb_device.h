@@ -55,6 +55,7 @@ typedef struct
     void *class_context;
 
     USB_GetDescriptor_t get_descriptor;
+    uint8_t configuration_count;
     void *descriptor_context;
     USB_SetupRequest_t setup_request;
     void *setup_context;
