@@ -1120,6 +1120,62 @@ static void TestIndependentDeviceInstances(void)
     assert(device_b.address == 9U);
 }
 
+static void TestEndpointCancelFailureBlocksOperationsUntilRetry(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event = {0};
+    uint8_t buffer[8] = {0U};
+    uint8_t class_events_before;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.class_driver = &g_mock_class;
+    config.class_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_OK);
+
+    /* Failed cancellation must retain ownership and block new operations. */
+    mock.fail_cancel_enabled = 1U;
+    mock.fail_cancel_endpoint = 0x01U;
+    assert(USB_Endpoint_Close(&device, 0x01U) == USB_STATUS_ERROR);
+    assert(device.endpoints[2].is_open != 0U);
+    assert(device.endpoints[2].closing != 0U);
+    assert(mock.close_count == 0U);
+
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_BUSY);
+    assert(USB_Endpoint_Stall(&device, 0x01U) == USB_STATUS_BUSY);
+    assert(USB_Endpoint_ClearStall(&device, 0x01U) == USB_STATUS_BUSY);
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_BUSY);
+
+    /* Completion must not be delivered while cancellation is unresolved. */
+    class_events_before = mock.class_event_count;
+    event.type = USB_EVENT_DATA_OUT;
+    event.endpoint_address = 0x01U;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(mock.class_event_count == class_events_before);
+
+    /* Retry cancellation; only then may the hardware endpoint be closed. */
+    assert(USB_Endpoint_Close(&device, 0x01U) == USB_STATUS_OK);
+    assert(mock.cancel_count == 2U);
+    assert(mock.close_count == 1U);
+    assert(device.endpoints[2].is_open == 0U);
+    assert(device.endpoints[2].closing == 0U);
+
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_OK);
+}
+
 static void TestEndpointCloseFailureBlocksReuseUntilRetry(void)
 {
     MockUsb_t mock = {0};
@@ -1678,6 +1734,7 @@ int main(void)
     TestEndpointTransferRespectsHaltAndSuspend();
     TestSuspendResumeRestoresAddressedAndConfiguredStates();
     TestClosedEndpointCompletionIsIgnored();
+    TestEndpointCancelFailureBlocksOperationsUntilRetry();
     TestEndpointCloseFailureBlocksReuseUntilRetry();
     TestBusResetRetriesEndpointCloseFailure();
     TestDeviceStartRetriesAfterConnectFailure();
