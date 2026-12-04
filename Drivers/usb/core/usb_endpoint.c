@@ -53,6 +53,17 @@ USB_Status_t USB_Endpoint_Open(USB_Device_t *device,
         return USB_STATUS_INVALID_PARAM;
     }
 
+    /*
+     * During reset recovery the controller's non-control endpoint state is
+     * not stable. EP0 must remain openable here because USB_Control_Init()
+     * rebuilds the control endpoint pair before recovery is completed.
+     */
+    if ((device->bus_reset_pending != 0U) &&
+        ((endpoint_address & 0x0FU) != 0U))
+    {
+        return USB_STATUS_BUSY;
+    }
+
     if (USB_EP_Find(device, endpoint_address) != NULL)
     {
         return USB_STATUS_BUSY;
