@@ -161,6 +161,7 @@ target_sources(${PROJECT_NAME} PRIVATE
     Drivers/usb/core/usb_control.c
     Drivers/usb/core/usb_device.c
     Drivers/usb/core/usb_endpoint.c
+    Drivers/usb/hal/stm32g4/usb_g431_fs.c
 
     Drivers/timecore/timecore.c
     Drivers/timecore/timecore_hal.c
@@ -263,6 +264,14 @@ else()
     # -------------------------------------------------------------------------
 
     Firmware/firmware.c
+
+    # USB CDC device and command transport
+    Drivers/usb/usb_device_app.c
+    Drivers/usb/class/cdc/cdc_acm.c
+    Drivers/usb/class/cdc/cdc_descriptors.c
+    Drivers/usb/app/usb_command.c
+    Drivers/usb/app/usb_command_app.c
+    Drivers/usb/app/usb_command_cdc.c
     Drivers/storage/storage.c
     Drivers/storage/ram/storage_ram.c
     Drivers/swd/physical_layer/swd_phy.c
