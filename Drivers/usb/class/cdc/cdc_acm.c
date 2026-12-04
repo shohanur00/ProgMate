@@ -5,6 +5,13 @@ static USB_Status_t CDC_ACM_Init(void *context)
 {
     CDC_ACM_t *cdc=(CDC_ACM_t *)context;
     if (cdc==NULL) return USB_STATUS_INVALID_PARAM;
+    cdc->rx_open=0U;
+    cdc->tx_open=0U;
+    cdc->rx_armed=0U;
+    cdc->tx_busy=0U;
+    cdc->configured=0U;
+    cdc->dtr=0U;
+    cdc->rts=0U;
     cdc->initialized=1U;
     return USB_STATUS_OK;
 }
@@ -12,9 +19,16 @@ static void CDC_ACM_Deinit(void *context)
 {
     CDC_ACM_t *cdc=(CDC_ACM_t *)context;
     if (cdc==NULL) return;
+    if (cdc->tx_busy!=0U && cdc->tx_callback!=NULL)
+        cdc->tx_callback(cdc->io_context,USB_STATUS_ERROR);
     cdc->initialized=0U;
     cdc->dtr=0U;
     cdc->rts=0U;
+    cdc->configured=0U;
+    cdc->rx_open=0U;
+    cdc->tx_open=0U;
+    cdc->rx_armed=0U;
+    cdc->tx_busy=0U;
 }
 void CDC_ACM_BindDevice(CDC_ACM_t *cdc, USB_Device_t *device)
 {
