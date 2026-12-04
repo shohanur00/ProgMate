@@ -21,12 +21,16 @@ typedef struct {
     uint8_t rts;
     uint8_t initialized;
     uint8_t line_coding_buffer[CDC_ACM_LINE_CODING_LENGTH];
+    uint8_t control_in_buffer[CDC_ACM_LINE_CODING_LENGTH];
 } CDC_ACM_t;
 /* Initialize context to 115200-8-N-1 before USB_Device_Init(). */
 void CDC_ACM_ContextInit(CDC_ACM_t *cdc);
 const USB_ClassDriver_t *CDC_ACM_GetClassDriver(void);
 USB_Status_t CDC_ACM_SetupRequest(void *context,
                                   const USB_SetupPacket_t *setup);
+USB_Status_t CDC_ACM_ControlInPrepare(void *context,
+    const USB_SetupPacket_t *setup, const uint8_t **buffer,
+    uint16_t *length);
 USB_Status_t CDC_ACM_ControlOutPrepare(void *context,
     const USB_SetupPacket_t *setup, uint8_t **buffer, uint16_t *capacity);
 USB_Status_t CDC_ACM_ControlOutComplete(void *context,
