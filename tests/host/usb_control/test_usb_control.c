@@ -895,6 +895,52 @@ static void TestBusResetRetriesPendingOutCancellation(void)
     assert(CountOpenEndpoints(&device) == 2U);
 }
 
+static void TestBusResetCancelsPendingNonControlTransfers(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+    uint8_t buffer[16] = {0U};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_OK);
+    assert(CountOpenEndpoints(&device) == 3U);
+
+    /* A failed cancellation must retain the endpoint record for retry. */
+    mock.fail_cancel_enabled = 1U;
+    mock.fail_cancel_endpoint = 0x01U;
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_BUS_RESET;
+    event.speed = USB_SPEED_FULL;
+
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
+    assert(device.bus_reset_pending != 0U);
+    assert(CountOpenEndpoints(&device) == 3U);
+    assert(device.endpoints[2].is_open != 0U ||
+           device.endpoints[0].address == 0x01U ||
+           device.endpoints[1].address == 0x01U);
+
+    /*
+     * A subsequent event retries reset recovery. The non-control transfer is
+     * cancelled before its endpoint record is discarded and EP0 is reopened.
+     */
+    event.type = USB_EVENT_SUSPEND;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(device.bus_reset_pending == 0U);
+    assert(device.state == USB_DEVICE_STATE_SUSPENDED);
+    assert(CountOpenEndpoints(&device) == 2U);
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_INVALID_PARAM);
+}
+
 static void TestBusResetRetriesConfigurationRollback(void)
 {
     MockUsb_t mock = {0};
@@ -1243,6 +1289,7 @@ int main(void)
     TestPendingOutCancellationFailureCanBeRetried();
     TestBusResetCancelsPendingOutTransfer();
     TestBusResetRetriesPendingOutCancellation();
+    TestBusResetCancelsPendingNonControlTransfers();
     TestBusResetRetriesConfigurationRollback();
     TestControlErrorAbortsAndStalls();
     TestBusResetClearsDeviceAndEndpointState();
