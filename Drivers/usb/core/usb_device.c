@@ -91,7 +91,7 @@ USB_Status_t USB_Device_Start(USB_Device_t *device)
     {
         return USB_STATUS_NOT_INITIALIZED;
     }
-    if (device->started != 0U)
+    if ((device->started != 0U) || (device->stop_pending != 0U))
     {
         return USB_STATUS_BUSY;
     }
@@ -114,6 +114,13 @@ USB_Status_t USB_Device_Stop(USB_Device_t *device)
     {
         return USB_STATUS_NOT_INITIALIZED;
     }
+
+    /*
+     * Once teardown starts, reject Start() until Stop() has completed.
+     * A failed cleanup must be retried rather than reconnecting with a
+     * partially released endpoint/control state.
+     */
+    device->stop_pending = 1U;
 
     /*
      * Disconnect first so the host cannot start new transactions while
@@ -167,6 +174,7 @@ USB_Status_t USB_Device_Stop(USB_Device_t *device)
     device->remote_wakeup_enabled = 0U;
     device->state_before_suspend = USB_DEVICE_STATE_DETACHED;
     device->bus_reset_pending = 0U;
+    device->stop_pending = 0U;
     device->initialized = 0U;
 
     return USB_STATUS_OK;
