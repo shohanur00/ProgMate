@@ -25,6 +25,9 @@ typedef struct
     uint8_t transfer_count;
     uint16_t transfer_lengths[4];
     uint8_t transfer_endpoints[4];
+    uint8_t out_data[64];
+    uint8_t out_complete_count;
+    uint16_t out_complete_length;
 } MockUsb_t;
 
 static const uint8_t g_large_descriptor_128[128] = {0x80U};
@@ -168,6 +171,30 @@ static USB_Status_t Mock_SetConfiguration(void *context,
     MockUsb_t *mock = (MockUsb_t *)context;
     mock->configuration_count++;
     mock->last_configuration = configuration;
+    return USB_STATUS_OK;
+}
+
+
+static USB_Status_t Mock_ControlOutPrepare(
+    void *context, const USB_SetupPacket_t *setup,
+    uint8_t **buffer, uint16_t *capacity)
+{
+    MockUsb_t *mock = (MockUsb_t *)context;
+    (void)setup;
+    *buffer = mock->out_data;
+    *capacity = (uint16_t)sizeof(mock->out_data);
+    return USB_STATUS_OK;
+}
+
+static USB_Status_t Mock_ControlOutComplete(
+    void *context, const USB_SetupPacket_t *setup,
+    const uint8_t *data, uint16_t length)
+{
+    MockUsb_t *mock = (MockUsb_t *)context;
+    (void)setup;
+    assert(data == mock->out_data);
+    mock->out_complete_count++;
+    mock->out_complete_length = length;
     return USB_STATUS_OK;
 }
 
@@ -385,6 +412,75 @@ static void TestControlInNoZlpForNonAlignedOrHostLimitedResponse(void)
     assert(mock.transfer_endpoints[3] == 0x00U);
 }
 
+
+static void TestControlOutDataStage(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+    uint16_t i;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.control_out_prepare = Mock_ControlOutPrepare;
+    config.control_out_complete = Mock_ControlOutComplete;
+    config.control_out_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+
+    SendSetup(&device, 0x40U, 0x55U, 0x1234U, 0x0001U, 8U);
+    assert(mock.last_endpoint == 0x00U);
+    assert(mock.last_buffer == mock.out_data);
+    assert(mock.last_length == 8U);
+    assert(mock.out_complete_count == 0U);
+
+    for (i = 0U; i < 5U; i++)
+    {
+        mock.out_data[i] = (uint8_t)(0xA0U + i);
+    }
+
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_DATA_OUT;
+    event.endpoint_address = 0x00U;
+    event.data_length = 5U; /* A short OUT data stage is valid. */
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(mock.out_complete_count == 1U);
+    assert(mock.out_complete_length == 5U);
+    assert(mock.last_endpoint == 0x80U);
+    assert(mock.last_length == 0U); /* STATUS IN ZLP. */
+
+    SendInComplete(&device);
+    assert(device.control_stage == 0U);
+}
+
+static void TestControlOutRejectsOversizedCompletion(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.control_out_prepare = Mock_ControlOutPrepare;
+    config.control_out_complete = Mock_ControlOutComplete;
+    config.control_out_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    SendSetup(&device, 0x40U, 0x56U, 0U, 0U, 4U);
+
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_DATA_OUT;
+    event.endpoint_address = 0x00U;
+    event.data_length = 5U;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_UNSUPPORTED);
+    assert(mock.out_complete_count == 0U);
+    assert(mock.stall_count >= 2U);
+}
+
 static void TestBusResetClearsDeviceAndEndpointState(void)
 {
     MockUsb_t mock = {0};
@@ -486,6 +582,8 @@ int main(void)
     TestGetDescriptorAndStatusStages();
     TestControlInZlpForPacketAlignedShortResponse();
     TestControlInNoZlpForNonAlignedOrHostLimitedResponse();
+    TestControlOutDataStage();
+    TestControlOutRejectsOversizedCompletion();
     TestBusResetClearsDeviceAndEndpointState();
     TestIndependentDeviceInstances();
     TestEp0OpenFailureIsReportedAndRolledBack();

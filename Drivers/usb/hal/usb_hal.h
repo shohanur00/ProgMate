@@ -37,7 +37,11 @@ typedef struct
      * splitting it into max-packet-size transactions and must report exactly
      * one DATA_IN/DATA_OUT completion event after the entire submitted
      * transfer has completed (not once per USB packet). A zero length is a
-     * valid ZLP/status-stage submission.
+     * valid ZLP/status-stage submission. For an OUT transfer, the backend
+     * writes received bytes into the supplied buffer and reports one
+     * DATA_OUT event with data_length equal to the actual received byte
+     * count (which may be shorter than the requested length on a short
+     * packet). The buffer remains owned by the caller.
      */
     USB_Status_t (*transfer_submit)(void *context,
                                     uint8_t endpoint_address,

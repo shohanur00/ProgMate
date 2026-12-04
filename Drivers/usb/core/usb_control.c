@@ -37,6 +37,7 @@ typedef enum
     USB_CONTROL_STAGE_IDLE = 0,
     USB_CONTROL_STAGE_DATA_IN,
     USB_CONTROL_STAGE_DATA_IN_ZLP,
+    USB_CONTROL_STAGE_DATA_OUT,
     USB_CONTROL_STAGE_STATUS_IN,
     USB_CONTROL_STAGE_STATUS_OUT,
     USB_CONTROL_STAGE_DEFERRED_ADDRESS,
@@ -58,6 +59,8 @@ static USB_Status_t USB_Control_Stall(USB_Device_t *device)
     (void)USB_Endpoint_Stall(device, USB_EP0_OUT);
     (void)USB_Endpoint_Stall(device, USB_EP0_IN);
     device->control_stage = USB_CONTROL_STAGE_IDLE;
+    device->control_out_buffer = NULL;
+    device->control_out_capacity = 0U;
     return USB_STATUS_UNSUPPORTED;
 }
 
@@ -301,6 +304,8 @@ USB_Status_t USB_Control_Init(USB_Device_t *device)
     device->control_configuration = 0U;
     device->control_transfer_length = 0U;
     device->control_zlp_pending = 0U;
+    device->control_out_buffer = NULL;
+    device->control_out_capacity = 0U;
     (void)memset(device->control_status_buffer, 0,
                  sizeof(device->control_status_buffer));
 
@@ -338,11 +343,49 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
         device->control_stage = USB_CONTROL_STAGE_IDLE;
         device->control_transfer_length = 0U;
         device->control_zlp_pending = 0U;
+        device->control_out_buffer = NULL;
+        device->control_out_capacity = 0U;
 
         if ((event->setup.bmRequestType & USB_REQ_TYPE_MASK) ==
             USB_REQ_TYPE_STANDARD)
         {
             return USB_Control_HandleStandard(device);
+        }
+
+        /*
+         * Class/vendor OUT requests with a data stage use an application-
+         * supplied buffer. The HAL fills this buffer and reports one logical
+         * DATA_OUT completion event when the transfer (or a short packet)
+         * ends.
+         */
+        if (((event->setup.bmRequestType & USB_REQ_DIR_IN) == 0U) &&
+            (event->setup.wLength != 0U))
+        {
+            if ((device->config.control_out_prepare == NULL) ||
+                (device->config.control_out_complete == NULL))
+            {
+                return USB_Control_Stall(device);
+            }
+
+            if (device->config.control_out_prepare(
+                    device->config.control_out_context,
+                    &event->setup,
+                    &device->control_out_buffer,
+                    &device->control_out_capacity) != USB_STATUS_OK)
+            {
+                return USB_Control_Stall(device);
+            }
+
+            if ((device->control_out_buffer == NULL) ||
+                (device->control_out_capacity < event->setup.wLength))
+            {
+                return USB_Control_Stall(device);
+            }
+
+            device->control_stage = USB_CONTROL_STAGE_DATA_OUT;
+            return USB_Endpoint_Transfer(
+                device, USB_EP0_OUT, device->control_out_buffer,
+                event->setup.wLength);
         }
 
         if (device->config.setup_request != NULL)
@@ -434,8 +477,38 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
 
     if (event->type == USB_EVENT_DATA_OUT)
     {
-        if ((event->endpoint_address == USB_EP0_OUT) &&
-            (event->data_length == 0U) &&
+        if (event->endpoint_address != USB_EP0_OUT)
+        {
+            return USB_STATUS_OK;
+        }
+
+        if (device->control_stage == USB_CONTROL_STAGE_DATA_OUT)
+        {
+            USB_Status_t status;
+
+            if ((device->control_out_buffer == NULL) ||
+                (event->data_length > device->control_setup.wLength) ||
+                (event->data_length > device->control_out_capacity))
+            {
+                return USB_Control_Stall(device);
+            }
+
+            status = device->config.control_out_complete(
+                device->config.control_out_context,
+                &device->control_setup,
+                device->control_out_buffer,
+                event->data_length);
+            if (status != USB_STATUS_OK)
+            {
+                return USB_Control_Stall(device);
+            }
+
+            device->control_out_buffer = NULL;
+            device->control_out_capacity = 0U;
+            return USB_Control_StatusIn(device, USB_CONTROL_STAGE_STATUS_IN);
+        }
+
+        if ((event->data_length == 0U) &&
             (device->control_stage == USB_CONTROL_STAGE_STATUS_OUT))
         {
             device->control_stage = USB_CONTROL_STAGE_IDLE;
@@ -453,6 +526,8 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
         device->control_configuration = 0U;
         device->control_transfer_length = 0U;
         device->control_zlp_pending = 0U;
+        device->control_out_buffer = NULL;
+        device->control_out_capacity = 0U;
         (void)memset(device->control_status_buffer, 0,
                      sizeof(device->control_status_buffer));
         device->address = 0U;

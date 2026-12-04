@@ -25,6 +25,20 @@ typedef USB_Status_t (*USB_GetDescriptor_t)(
 typedef USB_Status_t (*USB_SetupRequest_t)(
     void *context, const USB_SetupPacket_t *setup);
 
+/*
+ * Prepare a class/vendor control OUT data stage. The callback supplies a
+ * writable buffer and its capacity; the buffer must remain valid until the
+ * matching completion callback is invoked or the transfer is cancelled.
+ */
+typedef USB_Status_t (*USB_ControlOutPrepare_t)(
+    void *context, const USB_SetupPacket_t *setup,
+    uint8_t **buffer, uint16_t *capacity);
+
+/* Called once after the complete OUT data stage has been received. */
+typedef USB_Status_t (*USB_ControlOutComplete_t)(
+    void *context, const USB_SetupPacket_t *setup,
+    const uint8_t *data, uint16_t length);
+
 typedef USB_Status_t (*USB_SetConfiguration_t)(
     void *context, uint8_t configuration);
 
@@ -40,6 +54,9 @@ typedef struct
     void *descriptor_context;
     USB_SetupRequest_t setup_request;
     void *setup_context;
+    USB_ControlOutPrepare_t control_out_prepare;
+    USB_ControlOutComplete_t control_out_complete;
+    void *control_out_context;
     USB_SetConfiguration_t set_configuration;
     void *configuration_context;
 
@@ -70,6 +87,8 @@ struct USB_Device
     uint8_t control_configuration;
     uint16_t control_transfer_length;
     uint8_t control_zlp_pending;
+    uint8_t *control_out_buffer;
+    uint16_t control_out_capacity;
     uint8_t control_status_buffer[2];
 
     uint8_t initialized;
