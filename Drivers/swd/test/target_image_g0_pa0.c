@@ -14,7 +14,6 @@
  * HSI/default clock is sufficient; the delay is a simple software loop.
  */
 #define G0_PA0_IMAGE_BYTES 203UL
-#define G0_PA0_IMAGE_WORDS ((G0_PA0_IMAGE_BYTES + 3UL) / sizeof(uint32_t))
 
 const uint32_t g_target_image[G_TARGET_IMAGE_WORDS] =
 {
@@ -35,7 +34,7 @@ const Target_ImagePackage_t g_target_package =
         .format_version = TARGET_PACKAGE_FORMAT_VERSION,
         .header_size = TARGET_PACKAGE_HEADER_SIZE,
         .package_size = TARGET_PACKAGE_HEADER_SIZE + G0_PA0_IMAGE_BYTES,
-        .header_crc32 = 0x5A7FD3E4UL,
+        .header_crc32 = 0x4916CBE6UL,
         .image_crc32 = 0xBF7F4CA6UL,
         .image_offset = TARGET_PACKAGE_HEADER_SIZE,
         .image_size = G0_PA0_IMAGE_BYTES,
