@@ -1417,6 +1417,8 @@ static void TestDeviceStopRetriesAfterTransferCancelFailure(void)
 
     assert(USB_Device_Stop(&device) == USB_STATUS_ERROR);
     assert(device.initialized != 0U);
+    assert(device.started == 0U);
+    assert(USB_Device_Start(&device) == USB_STATUS_BUSY);
     assert(device.control_out_buffer == mock.out_data);
     assert(mock.out_cancel_count == 0U);
     assert(mock.class_deinit_count == 0U);
@@ -1453,6 +1455,8 @@ static void TestDeviceStopRetriesAfterEndpointCloseFailure(void)
     mock.fail_close_enabled = 1U;
     assert(USB_Device_Stop(&device) == USB_STATUS_ERROR);
     assert(device.initialized != 0U);
+    assert(device.started == 0U);
+    assert(USB_Device_Start(&device) == USB_STATUS_BUSY);
     assert(CountOpenEndpoints(&device) == 3U);
     assert(mock.class_deinit_count == 0U);
     assert(mock.hal_deinit_count == 0U);
