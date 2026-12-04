@@ -259,8 +259,8 @@ static USB_Status_t USB_G431_Init(void *context)
     NVIC_EnableIRQ(USB_LP_IRQn);
     NVIC_SetPriority(USB_HP_IRQn, 5U);
     NVIC_EnableIRQ(USB_HP_IRQn);
-    NVIC_SetPriority(USBWakeUP_IRQn, 5U);
-    NVIC_EnableIRQ(USBWakeUP_IRQn);
+    NVIC_SetPriority(USBWakeUp_IRQn, 5U);
+    NVIC_EnableIRQ(USBWakeUp_IRQn);
 
     g_usb.initialized = 1U;
     return USB_STATUS_OK;
@@ -273,7 +273,7 @@ static void USB_G431_Deinit(void *context)
     USB->CNTR = USB_CNTR_FRES;
     NVIC_DisableIRQ(USB_LP_IRQn);
     NVIC_DisableIRQ(USB_HP_IRQn);
-    NVIC_DisableIRQ(USBWakeUP_IRQn);
+    NVIC_DisableIRQ(USBWakeUp_IRQn);
     g_usb.initialized = 0U;
     g_usb.device = NULL;
 }
