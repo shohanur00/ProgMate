@@ -7,6 +7,7 @@ static USB_Status_t CDC_ACM_Init(void *context)
     if (cdc==NULL) return USB_STATUS_INVALID_PARAM;
     cdc->rx_open=0U;
     cdc->tx_open=0U;
+    cdc->notification_open=0U;
     cdc->rx_armed=0U;
     cdc->tx_busy=0U;
     cdc->configured=0U;
@@ -27,6 +28,7 @@ static void CDC_ACM_Deinit(void *context)
     cdc->configured=0U;
     cdc->rx_open=0U;
     cdc->tx_open=0U;
+    cdc->notification_open=0U;
     cdc->rx_armed=0U;
     cdc->tx_busy=0U;
 }
@@ -80,6 +82,11 @@ USB_Status_t CDC_ACM_SetConfiguration(void *context, uint8_t configuration)
             if (status!=USB_STATUS_OK) return status;
             cdc->rx_open=0U;
         }
+        if (cdc->notification_open!=0U) {
+            status=USB_Endpoint_Close(cdc->device,CDC_ACM_EP_NOTIFICATION);
+            if (status!=USB_STATUS_OK) return status;
+            cdc->notification_open=0U;
+        }
         cdc->rx_armed=0U;
         cdc->configured=0U;
         return USB_STATUS_OK;
@@ -88,32 +95,46 @@ USB_Status_t CDC_ACM_SetConfiguration(void *context, uint8_t configuration)
         return USB_STATUS_UNSUPPORTED;
     if (cdc->configured!=0U) return USB_STATUS_OK;
 
+    /* The CDC ACM control interface declares an interrupt-IN notification EP. */
+    if (cdc->notification_open==0U) {
+        status=USB_Endpoint_Open(cdc->device,CDC_ACM_EP_NOTIFICATION,
+            USB_ENDPOINT_INTERRUPT,CDC_ACM_FS_NOTIFICATION_PACKET_SIZE,16U);
+        if (status!=USB_STATUS_OK) return status;
+        cdc->notification_open=1U;
+    }
+
     if (cdc->rx_open==0U) {
         status=USB_Endpoint_Open(cdc->device,CDC_ACM_EP_DATA_OUT,
             USB_ENDPOINT_BULK,CDC_ACM_FS_BULK_MAX_PACKET_SIZE,0U);
-        if (status!=USB_STATUS_OK) return status;
+        if (status!=USB_STATUS_OK) goto rollback;
         cdc->rx_open=1U;
     }
 
     if (cdc->tx_open==0U) {
         status=USB_Endpoint_Open(cdc->device,CDC_ACM_EP_DATA_IN,
             USB_ENDPOINT_BULK,CDC_ACM_FS_BULK_MAX_PACKET_SIZE,0U);
-        if (status!=USB_STATUS_OK) return status;
+        if (status!=USB_STATUS_OK) goto rollback;
         cdc->tx_open=1U;
     }
+
     cdc->configured=1U;
     status=CDC_ACM_ArmRx(cdc);
-    if (status!=USB_STATUS_OK) {
-        cdc->configured=0U;
-        if (USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_IN)==USB_STATUS_OK)
-            cdc->tx_open=0U;
-        if (USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_OUT)==USB_STATUS_OK) {
-            cdc->rx_open=0U;
-            cdc->rx_armed=0U;
-        }
-        return status;
+    if (status==USB_STATUS_OK) return USB_STATUS_OK;
+    cdc->configured=0U;
+
+rollback:
+    if (cdc->tx_open!=0U &&
+        USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_IN)==USB_STATUS_OK)
+        cdc->tx_open=0U;
+    if (cdc->rx_open!=0U &&
+        USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_OUT)==USB_STATUS_OK) {
+        cdc->rx_open=0U;
+        cdc->rx_armed=0U;
     }
-    return USB_STATUS_OK;
+    if (cdc->notification_open!=0U &&
+        USB_Endpoint_Close(cdc->device,CDC_ACM_EP_NOTIFICATION)==USB_STATUS_OK)
+        cdc->notification_open=0U;
+    return status;
 }
 
 USB_Status_t CDC_ACM_Transmit(CDC_ACM_t *cdc,
@@ -142,6 +163,7 @@ static USB_Status_t CDC_ACM_OnEvent(void *context, const USB_Event_t *event)
         cdc->configured=0U;
         cdc->rx_open=0U;
         cdc->tx_open=0U;
+        cdc->notification_open=0U;
         cdc->rx_armed=0U;
         if (cdc->tx_busy!=0U && cdc->tx_callback!=NULL)
             cdc->tx_callback(cdc->io_context,USB_STATUS_ERROR);
