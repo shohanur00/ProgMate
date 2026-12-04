@@ -275,7 +275,7 @@ else()
     Drivers/target/package/target_package_reader.c
     Drivers/swd/test/swd_flash_test.c
     Drivers/swd/program/swd_program.c
-    Drivers/swd/test/target_image_g0_pa0.c
+    Drivers/swd/test/target_image.c
     Drivers/swd/test/target_image_f4.c
     Drivers/swd/test/swd_program_test.c
     Services/progress/progress.c
