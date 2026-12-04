@@ -1822,7 +1822,7 @@ static void TestDeviceStopRetriesAfterEndpointCloseFailure(void)
     assert(mock.disconnect_count == 1U);
 }
 
-static void TestEp0OpenFailureIsReportedAndRolledBack(void)
+static void TestEp0OpenFailureRollbackCanBeRetried(void)
 {
     MockUsb_t mock = {0};
     USB_Device_t device;
@@ -1833,16 +1833,40 @@ static void TestEp0OpenFailureIsReportedAndRolledBack(void)
     config.hal_context = &mock;
     assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
 
+    /* EP0 IN open fails, then rollback of the already-open EP0 OUT fails. */
     mock.fail_open_enabled = 1U;
     mock.fail_open_endpoint = 0x80U;
+    mock.fail_close_enabled = 1U;
 
     (void)memset(&event, 0, sizeof(event));
     event.type = USB_EVENT_BUS_RESET;
     event.speed = USB_SPEED_FULL;
 
     assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
-    assert(CountOpenEndpoints(&device) == 0U);
+    assert(device.bus_reset_pending != 0U);
+    assert(CountOpenEndpoints(&device) == 1U);
+    assert(device.endpoints[0].address == 0x00U);
+    assert(device.endpoints[0].closing != 0U);
     assert(mock.close_count == 1U);
+
+    /*
+     * A later event retries reset recovery. Control initialization must first
+     * finish closing the retained EP0 OUT record before opening the EP0 pair.
+     */
+    mock.fail_open_enabled = 0U;
+    mock.fail_close_enabled = 0U;
+    event.type = USB_EVENT_SUSPEND;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+
+    assert(device.bus_reset_pending == 0U);
+    assert(device.state == USB_DEVICE_STATE_SUSPENDED);
+    assert(CountOpenEndpoints(&device) == 2U);
+    assert(device.endpoints[0].is_open != 0U);
+    assert(device.endpoints[0].address == 0x00U);
+    assert(device.endpoints[0].closing == 0U);
+    assert(device.endpoints[1].is_open != 0U);
+    assert(device.endpoints[1].address == 0x80U);
+    assert(mock.close_count == 2U);
 }
 
 int main(void)
@@ -1881,7 +1905,7 @@ int main(void)
     TestDeviceStopReinitAndRestartStartsClean();
     TestDeviceStopRetriesAfterTransferCancelFailure();
     TestDeviceStopRetriesAfterEndpointCloseFailure();
-    TestEp0OpenFailureIsReportedAndRolledBack();
+    TestEp0OpenFailureRollbackCanBeRetried();
     puts("usb control host tests: PASS");
     return 0;
 }
