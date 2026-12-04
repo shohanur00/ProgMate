@@ -13,21 +13,96 @@
 #define CORTEX_M_CPUID_ADDRESS        0xE000ED00UL
 #define STM32G0_DEVICE_ID_G030        0x0466UL
 
-static STM32G0_FlashContext_t s_stm32g0_flash_context =
+typedef struct
 {
-    .flash_size_bytes = STM32G0_FLASH_SIZE_BYTES
+    uint32_t device_id;
+    uint32_t sram_size_bytes;
+    uint32_t max_flash_bytes;
+    const uint32_t *allowed_flash_sizes;
+    uint32_t allowed_flash_size_count;
+    STM32G0_BankLayout_t bank_layout;
+    uint32_t page_size_bytes;
+} STM32G0_DeviceInfo_t;
+
+/*
+ * Initial supported configuration:
+ * STM32G030xx 32-Kbyte Flash configuration, validated on STM32G030F6.
+ *
+ * Device ID and memory geometry references:
+ * - RM0454 Rev 5, Section 29.10.1, Table 155: STM32G030xx DEV_ID.
+ * - DS12991 Rev 6, Table 2: STM32G030x6 Flash/SRAM capacities.
+ * - RM0454 Rev 5, Sections 3.2 and 3.3.1: bank organization and page size.
+ */
+static const uint32_t s_g030_32k_flash_sizes[] =
+{
+    32UL * 1024UL
 };
+
+static const STM32G0_DeviceInfo_t s_stm32g0_devices[] =
+{
+    {
+        .device_id = STM32G0_DEVICE_ID_G030,
+        .sram_size_bytes = 8UL * 1024UL,
+        .max_flash_bytes = 32UL * 1024UL,
+        .allowed_flash_sizes = s_g030_32k_flash_sizes,
+        .allowed_flash_size_count =
+            (uint32_t)(sizeof(s_g030_32k_flash_sizes) /
+                       sizeof(s_g030_32k_flash_sizes[0])),
+        .bank_layout = STM32G0_BANK_LAYOUT_SINGLE,
+        .page_size_bytes = 2048UL
+    }
+};
+
+#define STM32G0_DEVICE_COUNT \
+    ((uint32_t)(sizeof(s_stm32g0_devices) / sizeof(s_stm32g0_devices[0])))
+
+static STM32G0_FlashContext_t s_stm32g0_flash_context = {0};
+
+static void Target_ResetRuntimeSelection(STM32G0_FlashContext_t *context)
+{
+    if (context == NULL) { return; }
+
+    context->flash_size_bytes = 0U;
+    context->max_flash_bytes = 0U;
+    context->sram_size_bytes = 0U;
+    context->page_size_bytes = 0U;
+    context->bank_layout = STM32G0_BANK_LAYOUT_UNKNOWN;
+}
+
+static const STM32G0_DeviceInfo_t *Target_FindDeviceConfiguration(
+    uint32_t device_id, uint32_t flash_size_bytes)
+{
+    for (uint32_t i = 0U; i < STM32G0_DEVICE_COUNT; i++)
+    {
+        const STM32G0_DeviceInfo_t *device = &s_stm32g0_devices[i];
+
+        if (device->device_id != device_id) { continue; }
+
+        for (uint32_t j = 0U; j < device->allowed_flash_size_count; j++)
+        {
+            if (device->allowed_flash_sizes[j] == flash_size_bytes)
+            {
+                return device;
+            }
+        }
+    }
+
+    return NULL;
+}
 
 static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *info)
 {
     SWD_Status_t status;
     uint32_t flash_size_kb = 0U;
+    uint32_t detected_flash_size_bytes;
+    const STM32G0_DeviceInfo_t *device;
     STM32G0_FlashContext_t *flash_context = (STM32G0_FlashContext_t *)context;
 
-    if ((info == 0) || (flash_context == 0)) { return SWD_STATUS_INVALID_PARAM; }
+    if ((info == NULL) || (flash_context == NULL))
+        { return SWD_STATUS_INVALID_PARAM; }
 
-    /* Never retain a previous target's capacity after a failed re-probe. */
-    flash_context->flash_size_bytes = 0U;
+    /* A failed re-probe must never retain any previous device limits. */
+    Target_ResetRuntimeSelection(flash_context);
 
     info->dp_idcode = 0U;
     info->cpuid = 0U;
@@ -50,22 +125,39 @@ static SWD_Status_t Target_ReadIdentity(void *context, Target_RuntimeInfo_t *inf
     status = SWD_Mem_Read32(STM32G0_FLASH_SIZE_ADDRESS, &flash_size_kb);
     if (status != SWD_STATUS_OK) { return status; }
 
-    info->flash_size_bytes = (flash_size_kb & 0xFFFFUL) * 1024UL;
     info->device_id = info->dbg_idcode & 0x0FFFUL;
     info->revision_id = (info->dbg_idcode >> 16U) & 0xFFFFUL;
-    if (info->device_id != STM32G0_DEVICE_ID_G030)
+    detected_flash_size_bytes = (flash_size_kb & 0xFFFFUL) * 1024UL;
+
+    device = Target_FindDeviceConfiguration(info->device_id,
+                                            detected_flash_size_bytes);
+    if (device == NULL)
     {
-        info->flash_size_bytes = 0U;
         return SWD_STATUS_INVALID_PARAM;
     }
-    info->sram_start_address = STM32G0_SRAM_START;
-    info->sram_size_bytes = STM32G0_SRAM_SIZE_BYTES;
-    status = STM32G0_Flash_SetSize(flash_context, info->flash_size_bytes);
+
+    if ((detected_flash_size_bytes == 0U) ||
+        (detected_flash_size_bytes > device->max_flash_bytes))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    status = STM32G0_Flash_SetSize(flash_context, detected_flash_size_bytes);
     if (status != SWD_STATUS_OK)
     {
-        info->flash_size_bytes = 0U;
+        Target_ResetRuntimeSelection(flash_context);
         return status;
     }
+
+    flash_context->max_flash_bytes = device->max_flash_bytes;
+    flash_context->sram_size_bytes = device->sram_size_bytes;
+    flash_context->page_size_bytes = device->page_size_bytes;
+    flash_context->bank_layout = device->bank_layout;
+
+    info->flash_size_bytes = detected_flash_size_bytes;
+    info->sram_start_address = STM32G0_SRAM_START;
+    info->sram_size_bytes = device->sram_size_bytes;
+
     return SWD_STATUS_OK;
 }
 
