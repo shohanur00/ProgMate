@@ -85,3 +85,24 @@ The remaining operation commands are not implemented by the application
 dispatcher yet. The dispatcher must not call target Flash operations until
 target validation and package checks have succeeded. The SWD operation adapter
 and physical USB backend are separate integration steps.
+
+
+## SWD-backed TARGET_INFO provider
+
+`usb_command_swd_target.c` supplies a hardware-facing provider for the
+application dispatcher. Initialize it with the `Target_Flash_t` descriptor
+selected from the package metadata via `Target_Registry_Find()`, then pass
+`USB_CommandSwdTargetInfo_Provide` and the provider context to
+`USB_CommandApp_Init()`.
+
+For each TARGET_INFO request the provider initializes/connects SWD, reads
+DPIDR, requests debug/system power, initializes MEM-AP, and calls the selected
+driver's `read_identity()`. It publishes identity fields only when all steps
+succeed and the driver's DPIDR matches the initial connection read. Missing
+target selection returns `NOT_READY`; SWD/identity failures return
+`OPERATION_FAILED`.
+
+The provider does not guess the target family and does not choose a flash
+algorithm from live identity. The package metadata remains the source of
+driver selection. The board firmware must initialize the SWD PHY hardware and
+must bind this provider when it constructs the USB command application.
