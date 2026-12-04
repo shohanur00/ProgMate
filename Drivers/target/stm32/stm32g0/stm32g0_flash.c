@@ -281,6 +281,8 @@ SWD_Status_t STM32G0_Flash_EraseRange(const STM32G0_FlashContext_t *context,
         (context->max_flash_bytes == 0U) ||
         (context->flash_size_bytes > context->max_flash_bytes) ||
         (context->page_size_bytes == 0U) ||
+        (context->page_size_bytes > context->max_flash_bytes) ||
+        ((context->flash_size_bytes % context->page_size_bytes) != 0U) ||
         (context->bank_layout != STM32G0_BANK_LAYOUT_SINGLE) ||
         (size == 0U) ||
         (address < G0F_FLASH_START))
