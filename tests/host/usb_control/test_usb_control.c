@@ -24,6 +24,8 @@ typedef struct
     uint8_t fail_transfer_enabled;
     uint8_t fail_transfer_endpoint;
     uint16_t fail_transfer_length;
+    uint8_t fail_configuration_enabled;
+    uint8_t fail_configuration_value;
     uint8_t *last_buffer;
     uint16_t last_length;
     uint8_t transfer_count;
@@ -205,6 +207,12 @@ static USB_Status_t Mock_SetConfiguration(void *context,
     MockUsb_t *mock = (MockUsb_t *)context;
     mock->configuration_count++;
     mock->last_configuration = configuration;
+    if ((mock->fail_configuration_enabled != 0U) &&
+        (mock->fail_configuration_value == configuration))
+    {
+        mock->fail_configuration_enabled = 0U;
+        return USB_STATUS_ERROR;
+    }
     return USB_STATUS_OK;
 }
 
@@ -381,6 +389,50 @@ static void TestSetAddressAndConfiguration(void)
     assert(device.state == USB_DEVICE_STATE_ADDRESSED);
     assert(CountOpenEndpoints(&device) == 2U);
     assert(mock.close_count == 2U);
+}
+
+static void TestConfigurationRollbackFailureCanBeRetried(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.get_descriptor = Mock_GetConfigurationDescriptor;
+    config.configuration_count = 1U;
+    config.set_configuration = Mock_SetConfiguration;
+    config.configuration_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    SendSetup(&device, 0x00U, 0x05U, 6U, 0U, 0U);
+    SendInComplete(&device);
+
+    SendSetup(&device, 0x00U, 0x09U, 5U, 0U, 0U);
+    assert(device.control_stage == 6U); /* deferred configuration */
+    assert(mock.last_configuration == 5U);
+
+    /* First rollback fails: the pending transaction must remain retryable. */
+    mock.fail_configuration_enabled = 1U;
+    mock.fail_configuration_value = 0U;
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_SETUP;
+    event.setup.bmRequestType = 0x80U;
+    event.setup.bRequest = 0x08U;
+    event.setup.wLength = 1U;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
+    assert(device.control_stage == 6U);
+    assert(device.control_pending_configuration == 5U);
+    assert(device.control_configuration == 0U);
+
+    /* A subsequent abort retries rollback, then processes the new SETUP. */
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(mock.configuration_count == 3U);
+    assert(mock.last_configuration == 0U);
+    assert(device.control_configuration == 0U);
+    assert(device.control_stage == 1U); /* GET_CONFIGURATION DATA IN */
 }
 
 static void TestConfigurationCommitSurvivesEndpointCloseFailure(void)
@@ -835,6 +887,7 @@ static void TestEp0OpenFailureIsReportedAndRolledBack(void)
 int main(void)
 {
     TestSetAddressAndConfiguration();
+    TestConfigurationRollbackFailureCanBeRetried();
     TestConfigurationCommitSurvivesEndpointCloseFailure();
     TestConfigurationStatusSubmitFailureRollsBack();
     TestInvalidConfigurationStalls();
