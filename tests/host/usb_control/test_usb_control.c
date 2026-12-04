@@ -338,6 +338,9 @@ static void TestSetAddressAndConfiguration(void)
     assert(device.state == USB_DEVICE_STATE_ADDRESSED);
 
     SendSetup(&device, 0x00U, 0x09U, 5U, 0U, 0U);
+    /* Configuration resources are prepared before STATUS IN completes. */
+    assert(mock.configuration_count == 1U);
+    assert(mock.last_configuration == 5U);
     SendInComplete(&device);
     assert(mock.configuration_count == 1U);
     assert(mock.last_configuration == 5U);
