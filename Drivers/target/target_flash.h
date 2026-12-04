@@ -22,7 +22,8 @@ typedef enum
     TARGET_FLASH_ERASE_RANGE
 } Target_FlashEraseMode_t;
 
-/* Programming strategy is separate from the physical minimum write unit. */
+/* Only STANDARD is currently implemented by the generic engine.
+ * FAST/BURST remain reserved until a driver provides matching operations. */
 typedef enum
 {
     TARGET_FLASH_PROGRAM_STANDARD = 0,
@@ -40,10 +41,11 @@ typedef struct
     SWD_Status_t (*lock)(void *context);
     SWD_Status_t (*erase)(void *context, Target_FlashEraseMode_t mode,
                           uint32_t address, uint32_t size);
+    /* Byte-oriented API: target drivers enforce their native write unit. */
     SWD_Status_t (*program)(void *context, uint32_t address,
-                            const uint32_t *data, uint32_t words);
+                            const uint8_t *data, uint32_t size_bytes);
     SWD_Status_t (*verify)(void *context, uint32_t address,
-                           const uint32_t *data, uint32_t words,
+                           const uint8_t *data, uint32_t size_bytes,
                            uint32_t *mismatches);
 } Target_FlashOps_t;
 
