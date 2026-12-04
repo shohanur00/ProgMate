@@ -115,6 +115,7 @@ static void TestBulkTransport(void)
     event.type=USB_EVENT_BUS_RESET;
     event.speed=USB_SPEED_FULL;
     assert(USB_Device_OnEvent(&device,&event)==USB_STATUS_OK);
+    assert(CDC_ACM_SetConfiguration(&c,2U)==USB_STATUS_UNSUPPORTED);
     assert(CDC_ACM_SetConfiguration(&c,CDC_ACM_CONFIGURATION_VALUE)==USB_STATUS_OK);
     assert(c.configured==1U && c.rx_armed==1U);
     assert(device.endpoints[2].address==CDC_ACM_EP_DATA_OUT);
@@ -128,6 +129,7 @@ static void TestBulkTransport(void)
     assert(g_rx_count==1U && g_rx_length==3U && c.rx_armed==1U);
 
     assert(CDC_ACM_Transmit(&c,tx,sizeof(tx))==USB_STATUS_OK);
+    assert(CDC_ACM_Transmit(&c,tx,sizeof(tx))==USB_STATUS_BUSY);
     assert(c.tx_busy==1U);
     event.type=USB_EVENT_DATA_IN;
     event.endpoint_address=CDC_ACM_EP_DATA_IN;
