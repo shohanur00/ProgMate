@@ -28,7 +28,6 @@
 #define USB_REQ_RECIPIENT_ENDPOINT  0x02U
 #define USB_REQ_DIR_IN              0x80U
 #define USB_FEATURE_ENDPOINT_HALT   0x00U
-#define USB_FEATURE_REMOTE_WAKEUP   0x01U
 #define USB_EP0_OUT                  0x00U
 #define USB_EP0_IN                   0x80U
 #define USB_EP0_MAX_PACKET_SIZE      64U
@@ -202,8 +201,8 @@ static USB_Status_t USB_Control_HandleStandard(USB_Device_t *device)
         case USB_REQ_SET_ADDRESS:
             if ((setup->bmRequestType != 0x00U) ||
                 (recipient != USB_REQ_RECIPIENT_DEVICE) ||
-                (device->state == USB_DEVICE_STATE_CONFIGURED) ||
-                (device->state == USB_DEVICE_STATE_SUSPENDED) ||
+                ((device->state != USB_DEVICE_STATE_DEFAULT) &&
+                 (device->state != USB_DEVICE_STATE_ADDRESSED)) ||
                 ((setup->wValue & 0xFF80U) != 0U) ||
                 (setup->wIndex != 0U) || (setup->wLength != 0U))
             {
