@@ -69,6 +69,12 @@ USB_Status_t USB_Endpoint_Open(USB_Device_t *device,
         return USB_STATUS_BUSY;
     }
 
+    /* Do not allocate new hardware resources during device teardown. */
+    if (device->stop_pending != 0U)
+    {
+        return USB_STATUS_BUSY;
+    }
+
     if (USB_EP_Find(device, endpoint_address) != NULL)
     {
         return USB_STATUS_BUSY;
@@ -160,6 +166,11 @@ USB_Status_t USB_Endpoint_Transfer(USB_Device_t *device,
         return USB_STATUS_INVALID_PARAM;
     }
 
+    if (device->stop_pending != 0U)
+    {
+        return USB_STATUS_BUSY;
+    }
+
     /*
      * A physical bus reset invalidates the controller's endpoint state.
      * Until reset recovery has cancelled old transfers and rebuilt EP0,
@@ -201,6 +212,16 @@ USB_Status_t USB_Endpoint_Stall(USB_Device_t *device,
     if ((device == NULL) || (device->initialized == 0U))
     {
         return USB_STATUS_NOT_INITIALIZED;
+    }
+
+    if (device->stop_pending != 0U)
+    {
+        return USB_STATUS_BUSY;
+    }
+
+    if (device->stop_pending != 0U)
+    {
+        return USB_STATUS_BUSY;
     }
 
     USB_Endpoint_t *endpoint = USB_EP_Find(device, endpoint_address);
