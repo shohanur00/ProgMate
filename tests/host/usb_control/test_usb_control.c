@@ -21,6 +21,9 @@ typedef struct
     uint8_t fail_open_enabled;
     uint8_t fail_open_endpoint;
     uint8_t fail_close_enabled;
+    uint8_t fail_clear_stall_enabled;
+    uint8_t fail_clear_stall_endpoint;
+    uint8_t clear_stall_count;
     uint8_t fail_transfer_enabled;
     uint8_t fail_transfer_endpoint;
     uint16_t fail_transfer_length;
@@ -161,8 +164,14 @@ static USB_Status_t Mock_Stall(void *context, uint8_t address)
 
 static USB_Status_t Mock_ClearStall(void *context, uint8_t address)
 {
-    (void)context;
-    (void)address;
+    MockUsb_t *mock = (MockUsb_t *)context;
+    mock->clear_stall_count++;
+    if ((mock->fail_clear_stall_enabled != 0U) &&
+        (mock->fail_clear_stall_endpoint == address))
+    {
+        mock->fail_clear_stall_enabled = 0U;
+        return USB_STATUS_ERROR;
+    }
     return USB_STATUS_OK;
 }
 
@@ -840,6 +849,43 @@ static void TestNewSetupCancelsPendingOutTransfer(void)
     assert(device.control_out_buffer == NULL);
     assert(device.control_stage == 1U); /* DATA_IN for descriptor */
     assert(mock.last_endpoint == 0x80U);
+}
+
+static void TestNewSetupStopsWhenClearStallFails(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event = {0};
+    uint8_t transfers_before;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.get_descriptor = Mock_GetDescriptor;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+
+    transfers_before = mock.transfer_count;
+    mock.fail_clear_stall_enabled = 1U;
+    mock.fail_clear_stall_endpoint = 0x00U;
+    event.type = USB_EVENT_SETUP;
+    event.setup.bmRequestType = 0x80U;
+    event.setup.bRequest = 0x06U;
+    event.setup.wValue = 0x0100U;
+    event.setup.wLength = 18U;
+
+    /* Do not process the new request if either EP0 direction stays stalled. */
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
+    assert(mock.clear_stall_count == 1U);
+    assert(mock.transfer_count == transfers_before);
+    assert(device.control_stage == USB_CONTROL_STAGE_IDLE);
+
+    /* A later SETUP retries both clear-stall operations and proceeds. */
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(mock.clear_stall_count == 3U);
+    assert(mock.transfer_count == (uint8_t)(transfers_before + 1U));
+    assert(device.control_stage == USB_CONTROL_STAGE_DATA_IN);
 }
 
 static void TestPendingOutCancellationFailureCanBeRetried(void)
@@ -1779,6 +1825,7 @@ int main(void)
     TestControlOutDataStage();
     TestControlOutRejectsOversizedCompletion();
     TestNewSetupCancelsPendingOutTransfer();
+    TestNewSetupStopsWhenClearStallFails();
     TestPendingOutCancellationFailureCanBeRetried();
     TestBusResetCancelsPendingOutTransfer();
     TestBusResetRetriesPendingOutCancellation();
