@@ -64,10 +64,10 @@ static volatile uint16_t *USB_G431_EPReg(uint8_t ep)
     return (&USB->EP0R) + ((uint32_t)ep * 2U);
 }
 
-/* PMA is word-spaced on STM32G4: each 16-bit PMA word occupies 32-bit bus space. */
+/* STM32G4 uses PMA_ACCESS = 1: PMA byte offsets map directly to bus offsets. */
 static volatile uint16_t *USB_G431_PMA(uint16_t byte_offset)
 {
-    return (volatile uint16_t *)(USB_PMAADDR + ((uint32_t)byte_offset * 2U));
+    return (volatile uint16_t *)(USB_PMAADDR + (uint32_t)byte_offset);
 }
 
 static void USB_G431_PMAWrite16(uint16_t offset, uint16_t value)
