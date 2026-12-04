@@ -166,6 +166,7 @@ USB_Status_t USB_Device_Stop(USB_Device_t *device)
     device->control_configuration = 0U;
     device->remote_wakeup_enabled = 0U;
     device->state_before_suspend = USB_DEVICE_STATE_DETACHED;
+    device->bus_reset_pending = 0U;
     device->initialized = 0U;
 
     return USB_STATUS_OK;
@@ -182,19 +183,43 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
         return USB_STATUS_INVALID_PARAM;
     }
 
-    if (event->type == USB_EVENT_BUS_RESET)
+    /*
+     * If a previous physical bus reset could not finish cancellation or
+     * endpoint reinitialization, retry that recovery before processing any
+     * subsequent bus event. The saved speed is the speed reported by reset.
+     */
+    if ((device->bus_reset_pending != 0U) &&
+        (event->type != USB_EVENT_BUS_RESET))
     {
-        status = USB_Control_OnEvent(device, event);
+        USB_Event_t reset_event = {0};
+        reset_event.type = USB_EVENT_BUS_RESET;
+        reset_event.speed = device->speed;
+        status = USB_Device_OnEvent(device, &reset_event);
         if (status != USB_STATUS_OK)
         {
             return status;
         }
+    }
 
+    if (event->type == USB_EVENT_BUS_RESET)
+    {
+        /*
+         * The physical reset has already invalidated the old USB address and
+         * configuration. Publish that protocol state immediately, even when
+         * software cleanup needs another attempt.
+         */
+        device->bus_reset_pending = 1U;
         device->state = USB_DEVICE_STATE_DEFAULT;
         device->speed = event->speed;
         device->address = 0U;
         device->remote_wakeup_enabled = 0U;
         device->state_before_suspend = USB_DEVICE_STATE_DEFAULT;
+
+        status = USB_Control_OnEvent(device, event);
+        if (status != USB_STATUS_OK)
+        {
+            return status;
+        }
 
         /*
          * A bus reset resets the controller's endpoint configuration too.
@@ -206,6 +231,7 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
         {
             return status;
         }
+        device->bus_reset_pending = 0U;
     }
     else if (event->type == USB_EVENT_SUSPEND)
     {
