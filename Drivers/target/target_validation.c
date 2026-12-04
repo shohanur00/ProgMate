@@ -86,7 +86,7 @@ SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
         ((meta->image_size + (uint32_t)meta->program_unit_bytes - 1U) /
          (uint32_t)meta->program_unit_bytes) * (uint32_t)meta->program_unit_bytes;
     if ((padded_program_size > meta->flash_size_bytes) ||
-        ((meta->flash_start_address % meta->program_unit_bytes) != 0U))
+        ((meta->flash_start_address % target->program_alignment_bytes) != 0U))
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
 
     /* Header metadata controls target selection and destructive Flash actions. */
