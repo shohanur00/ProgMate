@@ -34,7 +34,15 @@ static bool Target_IsValid(const Target_Flash_t *target, bool verify)
     const Target_FlashOps_t *ops;
     if ((target == NULL) || (target->ops == NULL) ||
         (target->flash_size == 0U) || ((target->flash_start & 3UL) != 0U) ||
-        ((target->flash_size & 3UL) != 0U)) return false;
+        ((target->flash_size & 3UL) != 0U) ||
+        (target->program_unit_bytes == 0U) ||
+        (target->program_alignment_bytes == 0U) ||
+        ((target->program_unit_bytes % sizeof(uint32_t)) != 0U) ||
+        ((target->program_unit_bytes % target->program_alignment_bytes) != 0U) ||
+        ((target->flash_start % target->program_alignment_bytes) != 0U) ||
+        ((target->program_mode != TARGET_FLASH_PROGRAM_STANDARD) &&
+         (target->program_mode != TARGET_FLASH_PROGRAM_FAST) &&
+         (target->program_mode != TARGET_FLASH_PROGRAM_BURST))) return false;
 
     ops = target->ops;
     return ((ops->unlock != NULL) && (ops->lock != NULL) &&
@@ -144,6 +152,9 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
 
     chunk_limit = (workspace_size_bytes < program_size) ?
                   workspace_size_bytes : program_size;
+    if ((target->max_program_bytes != 0U) &&
+        (chunk_limit > target->max_program_bytes))
+        chunk_limit = target->max_program_bytes;
     chunk_limit -= chunk_limit % program_unit;
     if (chunk_limit == 0U)
     {
@@ -251,7 +262,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
         chunk_bytes = program_size - offset;
         if (chunk_bytes > chunk_limit) chunk_bytes = chunk_limit;
 
-        (void)memset(workspace, 0xFF, chunk_bytes);
+        (void)memset(workspace, target->erase_value, chunk_bytes);
         valid_bytes = (offset < image_size) ? (image_size - offset) : 0U;
         if (valid_bytes > chunk_bytes) valid_bytes = chunk_bytes;
 
