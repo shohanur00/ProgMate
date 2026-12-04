@@ -47,8 +47,8 @@ typedef struct
     SWD_Status_t status;
 } SWD_Program_Report_t;
 
-/* The caller supplies an aligned workspace whose size is a multiple of the
- * selected target's program unit. Full image CRC is checked before erase. */
+/* The caller supplies a 32-bit-aligned workspace at least one program unit
+ * large. Full image CRC is checked before any target erase. */
 SWD_Status_t SWD_Program_PackageReaderWithProgress(
     const Target_PackageReader_t *reader,
     uint32_t *workspace,
