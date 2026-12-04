@@ -32,6 +32,52 @@ void SystemClock_Init(void)
     
 }
 
+/*
+ * Prepare the independent 48 MHz clock required by the STM32G431 USB FS
+ * peripheral. HSI48 is synchronized from USB SOF packets by CRS, allowing
+ * the existing 170 MHz SYSCLK PLL configuration to remain unchanged.
+ *
+ * Returns 1 when HSI48 is ready and CRS is configured, otherwise 0.
+ */
+uint8_t SystemClock_USB48_Init(void)
+{
+    uint32_t timeout = 1000000UL;
+
+    RCC->CRRCR |= RCC_CRRCR_HSI48ON;
+    while ((RCC->CRRCR & RCC_CRRCR_HSI48RDY) == 0U)
+    {
+        if (timeout-- == 0U)
+        {
+            return 0U;
+        }
+    }
+
+    /* CLK48SEL = 00 selects HSI48 for USB FS. */
+    RCC->CCIPR &= ~RCC_CCIPR_CLK48SEL;
+
+    /* Enable and reset CRS before configuring USB SOF synchronization. */
+    RCC->APB1ENR1 |= RCC_APB1ENR1_CRSEN;
+    (void)RCC->APB1ENR1;
+    RCC->APB1RSTR1 |= RCC_APB1RSTR1_CRSRST;
+    RCC->APB1RSTR1 &= ~RCC_APB1RSTR1_CRSRST;
+
+    CRS->ICR = CRS_ICR_SYNCOKC | CRS_ICR_SYNCWARNC |
+               CRS_ICR_ERRC | CRS_ICR_ESYNCC;
+
+    /*
+     * 48 MHz target / 1 kHz USB SOF:
+     * RELOAD = 48000 - 1 (0xBB7F), FELIM = 0x22,
+     * SYNCSRC = USB SOF, divider = 1, rising edge.
+     */
+    CRS->CFGR = 0x0000BB7FUL |
+                (0x22UL << CRS_CFGR_FELIM_Pos) |
+                CRS_CFGR_SYNCSRC_1;
+
+    /* Preserve the factory trim value and enable automatic correction. */
+    CRS->CR |= CRS_CR_AUTOTRIMEN | CRS_CR_CEN;
+
+    return 1U;
+}
 
 uint32_t SystemClock_GetFrequency(void)
 {
