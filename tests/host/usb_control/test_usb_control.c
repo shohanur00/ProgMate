@@ -1128,6 +1128,7 @@ static void TestEndpointCancelFailureBlocksOperationsUntilRetry(void)
     USB_Event_t event = {0};
     uint8_t buffer[8] = {0U};
     uint8_t class_events_before;
+    uint8_t cancel_count_before;
 
     config.hal = &g_mock_hal;
     config.hal_context = &mock;
@@ -1142,6 +1143,7 @@ static void TestEndpointCancelFailureBlocksOperationsUntilRetry(void)
                                  sizeof(buffer)) == USB_STATUS_OK);
 
     /* Failed cancellation must retain ownership and block new operations. */
+    cancel_count_before = mock.cancel_count;
     mock.fail_cancel_enabled = 1U;
     mock.fail_cancel_endpoint = 0x01U;
     assert(USB_Endpoint_Close(&device, 0x01U) == USB_STATUS_ERROR);
@@ -1165,7 +1167,7 @@ static void TestEndpointCancelFailureBlocksOperationsUntilRetry(void)
 
     /* Retry cancellation; only then may the hardware endpoint be closed. */
     assert(USB_Endpoint_Close(&device, 0x01U) == USB_STATUS_OK);
-    assert(mock.cancel_count == 2U);
+    assert(mock.cancel_count == (uint8_t)(cancel_count_before + 2U));
     assert(mock.close_count == 1U);
     assert(device.endpoints[2].is_open == 0U);
     assert(device.endpoints[2].closing == 0U);
