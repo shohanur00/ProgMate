@@ -22,30 +22,28 @@ typedef struct
     USB_Status_t (*connect)(void *context);
     void (*disconnect)(void *context);
 
+    /* USB address takes effect after the control status stage. */
+    USB_Status_t (*set_address)(void *context, uint8_t address);
+
     USB_Status_t (*endpoint_open)(void *context,
                                   uint8_t endpoint_address,
                                   USB_EndpointType_t type,
                                   uint16_t max_packet_size,
                                   uint8_t interval);
-
     USB_Status_t (*endpoint_close)(void *context,
                                    uint8_t endpoint_address);
-
     USB_Status_t (*transfer_submit)(void *context,
                                     uint8_t endpoint_address,
                                     uint8_t *buffer,
                                     uint16_t length);
-
     USB_Status_t (*endpoint_stall)(void *context,
                                    uint8_t endpoint_address);
-
     USB_Status_t (*endpoint_clear_stall)(void *context,
                                          uint8_t endpoint_address);
 
     /*
-     * Called by USB_Core_IRQHandler(). The backend acknowledges the
-     * peripheral interrupt and translates hardware events into USB_Event_t.
-     * It then forwards each event through USB_Core_OnEvent().
+     * Backend acknowledges IRQ flags, decodes setup packets and reports
+     * normalized events through USB_Core_OnEvent().
      */
     void (*irq_handler)(void *context);
 

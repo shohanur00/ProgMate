@@ -2,8 +2,8 @@
  * @file usb_device.c
  * @brief USB device lifecycle and class event dispatch.
  */
-
 #include "usb_device.h"
+#include "usb_control.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -19,6 +19,7 @@ static uint8_t USB_Device_ConfigValid(const USB_DeviceConfig_t *config)
         (config->hal->deinit == NULL) ||
         (config->hal->connect == NULL) ||
         (config->hal->disconnect == NULL) ||
+        (config->hal->set_address == NULL) ||
         (config->hal->endpoint_open == NULL) ||
         (config->hal->endpoint_close == NULL) ||
         (config->hal->transfer_submit == NULL) ||
@@ -43,36 +44,30 @@ static uint8_t USB_Device_ConfigValid(const USB_DeviceConfig_t *config)
 USB_Status_t USB_Device_Init(USB_Device_t *device,
                              const USB_DeviceConfig_t *config)
 {
+    USB_Status_t status;
+
     if ((device == NULL) || (USB_Device_ConfigValid(config) == 0U))
     {
         return USB_STATUS_INVALID_PARAM;
     }
 
     (void)memset(device, 0, sizeof(*device));
-
     device->config = *config;
     device->state = USB_DEVICE_STATE_DETACHED;
     device->speed = USB_SPEED_UNKNOWN;
 
-    USB_Status_t status =
-        device->config.hal->init(device->config.hal_context);
-
+    status = device->config.hal->init(device->config.hal_context);
     if (status != USB_STATUS_OK)
     {
         return status;
     }
 
-    /*
-     * Mark the device initialized before class initialization because a
-     * class driver may need to configure its endpoints from its init hook.
-     */
     device->initialized = 1U;
 
     if (device->config.class_driver != NULL)
     {
         status = device->config.class_driver->init(
             device->config.class_context);
-
         if (status != USB_STATUS_OK)
         {
             device->initialized = 0U;
@@ -86,28 +81,24 @@ USB_Status_t USB_Device_Init(USB_Device_t *device,
 
 USB_Status_t USB_Device_Start(USB_Device_t *device)
 {
+    USB_Status_t status;
+
     if ((device == NULL) || (device->initialized == 0U))
     {
         return USB_STATUS_NOT_INITIALIZED;
     }
-
     if (device->started != 0U)
     {
         return USB_STATUS_BUSY;
     }
 
-    USB_Status_t status =
-        device->config.hal->connect(device->config.hal_context);
-
-    if (status != USB_STATUS_OK)
+    status = device->config.hal->connect(device->config.hal_context);
+    if (status == USB_STATUS_OK)
     {
-        return status;
+        device->started = 1U;
+        device->state = USB_DEVICE_STATE_ATTACHED;
     }
-
-    device->started = 1U;
-    device->state = USB_DEVICE_STATE_ATTACHED;
-
-    return USB_STATUS_OK;
+    return status;
 }
 
 void USB_Device_Stop(USB_Device_t *device)
@@ -116,19 +107,15 @@ void USB_Device_Stop(USB_Device_t *device)
     {
         return;
     }
-
     if (device->started != 0U)
     {
         device->config.hal->disconnect(device->config.hal_context);
     }
-
     if (device->config.class_driver != NULL)
     {
         device->config.class_driver->deinit(device->config.class_context);
     }
-
     device->config.hal->deinit(device->config.hal_context);
-
     device->state = USB_DEVICE_STATE_DETACHED;
     device->speed = USB_SPEED_UNKNOWN;
     device->started = 0U;
@@ -138,46 +125,62 @@ void USB_Device_Stop(USB_Device_t *device)
 USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
                                 const USB_Event_t *event)
 {
+    USB_Status_t status = USB_STATUS_OK;
+
     if ((device == NULL) || (event == NULL) ||
         (device->initialized == 0U))
     {
         return USB_STATUS_INVALID_PARAM;
     }
 
-    switch (event->type)
+    if (event->type == USB_EVENT_BUS_RESET)
     {
-        case USB_EVENT_BUS_RESET:
-            device->state = USB_DEVICE_STATE_DEFAULT;
-            device->speed = event->speed;
-            break;
+        device->state = USB_DEVICE_STATE_DEFAULT;
+        device->speed = event->speed;
+        device->address = 0U;
+        device->remote_wakeup_enabled = 0U;
+        USB_Control_Init(device);
+    }
+    else if (event->type == USB_EVENT_SUSPEND)
+    {
+        if ((device->state != USB_DEVICE_STATE_DETACHED) &&
+            (device->state != USB_DEVICE_STATE_SUSPENDED))
+        {
+            device->state_before_suspend = device->state;
+            device->state = USB_DEVICE_STATE_SUSPENDED;
+        }
+    }
+    else if (event->type == USB_EVENT_RESUME)
+    {
+        if (device->state == USB_DEVICE_STATE_SUSPENDED)
+        {
+            device->state = device->state_before_suspend;
+        }
+    }
 
-        case USB_EVENT_SUSPEND:
-            if ((device->state != USB_DEVICE_STATE_DETACHED) &&
-                (device->state != USB_DEVICE_STATE_SUSPENDED))
-            {
-                device->state_before_suspend = device->state;
-                device->state = USB_DEVICE_STATE_SUSPENDED;
-            }
-            break;
-
-        case USB_EVENT_RESUME:
-            if (device->state == USB_DEVICE_STATE_SUSPENDED)
-            {
-                device->state = device->state_before_suspend;
-            }
-            break;
-
-        default:
-            break;
+    if ((event->type == USB_EVENT_SETUP) ||
+        (event->type == USB_EVENT_DATA_IN) ||
+        (event->type == USB_EVENT_DATA_OUT))
+    {
+        status = USB_Control_OnEvent(device, event);
+        if (status != USB_STATUS_OK &&
+            status != USB_STATUS_UNSUPPORTED)
+        {
+            return status;
+        }
     }
 
     if (device->config.class_driver != NULL)
     {
-        return device->config.class_driver->on_event(
+        USB_Status_t class_status = device->config.class_driver->on_event(
             device->config.class_context, event);
+        if (status == USB_STATUS_OK)
+        {
+            status = class_status;
+        }
     }
 
-    return USB_STATUS_OK;
+    return status;
 }
 
 USB_DeviceState_t USB_Device_GetState(const USB_Device_t *device)

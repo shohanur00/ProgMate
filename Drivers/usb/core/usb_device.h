@@ -17,6 +17,17 @@
 extern "C" {
 #endif
 
+typedef USB_Status_t (*USB_GetDescriptor_t)(
+    void *context, uint8_t descriptor_type, uint8_t descriptor_index,
+    uint16_t language_id, const uint8_t **descriptor,
+    uint16_t *descriptor_length);
+
+typedef USB_Status_t (*USB_SetupRequest_t)(
+    void *context, const USB_SetupPacket_t *setup);
+
+typedef USB_Status_t (*USB_SetConfiguration_t)(
+    void *context, uint8_t configuration);
+
 typedef struct
 {
     const USB_HAL_Driver_t *hal;
@@ -24,6 +35,13 @@ typedef struct
 
     const USB_ClassDriver_t *class_driver;
     void *class_context;
+
+    USB_GetDescriptor_t get_descriptor;
+    void *descriptor_context;
+    USB_SetupRequest_t setup_request;
+    void *setup_context;
+    USB_SetConfiguration_t set_configuration;
+    void *configuration_context;
 
 } USB_DeviceConfig_t;
 
@@ -37,22 +55,22 @@ struct USB_Device
 
     USB_Endpoint_t endpoints[USB_DEVICE_MAX_ENDPOINTS];
 
+    USB_SetupPacket_t control_setup;
+    uint8_t address;
+    uint8_t self_powered;
+    uint8_t remote_wakeup_enabled;
+
     uint8_t initialized;
     uint8_t started;
 };
 
 USB_Status_t USB_Device_Init(USB_Device_t *device,
                              const USB_DeviceConfig_t *config);
-
 USB_Status_t USB_Device_Start(USB_Device_t *device);
-
 void USB_Device_Stop(USB_Device_t *device);
-
 USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
                                 const USB_Event_t *event);
-
 USB_DeviceState_t USB_Device_GetState(const USB_Device_t *device);
-
 USB_Speed_t USB_Device_GetSpeed(const USB_Device_t *device);
 
 #ifdef __cplusplus

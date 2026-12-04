@@ -158,6 +158,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 
     # USB Device Core
     Drivers/usb/core/usb_core.c
+    Drivers/usb/core/usb_control.c
     Drivers/usb/core/usb_device.c
     Drivers/usb/core/usb_endpoint.c
 

@@ -1,0 +1,359 @@
+/**
+ * @file usb_control.c
+ * @brief USB EP0 setup, data and status stage handling.
+ *
+ * Descriptor storage and class/vendor request handling are supplied by
+ * application callbacks. The hardware backend owns packet-level transfers.
+ */
+#include "usb_control.h"
+#include "usb_device.h"
+#include "usb_endpoint.h"
+
+#include <stddef.h>
+#include <string.h>
+
+#define USB_REQ_GET_STATUS          0x00U
+#define USB_REQ_CLEAR_FEATURE       0x01U
+#define USB_REQ_SET_FEATURE         0x03U
+#define USB_REQ_SET_ADDRESS         0x05U
+#define USB_REQ_GET_DESCRIPTOR      0x06U
+#define USB_REQ_GET_CONFIGURATION   0x08U
+#define USB_REQ_SET_CONFIGURATION   0x09U
+
+#define USB_REQ_TYPE_MASK           0x60U
+#define USB_REQ_TYPE_STANDARD       0x00U
+#define USB_REQ_RECIPIENT_MASK      0x1FU
+#define USB_REQ_RECIPIENT_DEVICE    0x00U
+#define USB_REQ_RECIPIENT_INTERFACE 0x01U
+#define USB_REQ_RECIPIENT_ENDPOINT  0x02U
+#define USB_REQ_DIR_IN              0x80U
+#define USB_FEATURE_ENDPOINT_HALT   0x00U
+#define USB_EP0_OUT                  0x00U
+#define USB_EP0_IN                   0x80U
+#define USB_EP0_MAX_PACKET_SIZE      64U
+
+typedef enum
+{
+    USB_CONTROL_STAGE_IDLE = 0,
+    USB_CONTROL_STAGE_DATA_IN,
+    USB_CONTROL_STAGE_STATUS_IN,
+    USB_CONTROL_STAGE_STATUS_OUT,
+    USB_CONTROL_STAGE_DEFERRED_ADDRESS,
+    USB_CONTROL_STAGE_DEFERRED_CONFIGURATION
+} USB_ControlStage_t;
+
+typedef struct
+{
+    USB_ControlStage_t stage;
+    uint8_t pending_address;
+    uint8_t pending_configuration;
+    uint8_t configuration;
+    uint8_t status_buffer[2];
+} USB_ControlContext_t;
+
+/* One control context per device; kept separate from application class data. */
+static USB_ControlContext_t g_control;
+
+static USB_Status_t USB_Control_Stall(USB_Device_t *device)
+{
+    (void)USB_Endpoint_Stall(device, USB_EP0_OUT);
+    (void)USB_Endpoint_Stall(device, USB_EP0_IN);
+    g_control.stage = USB_CONTROL_STAGE_IDLE;
+    return USB_STATUS_UNSUPPORTED;
+}
+
+static USB_Status_t USB_Control_StatusIn(USB_Device_t *device,
+                                         USB_ControlStage_t next_stage)
+{
+    g_control.stage = next_stage;
+    return USB_Endpoint_Transfer(device, USB_EP0_IN, NULL, 0U);
+}
+
+static USB_Status_t USB_Control_Send(USB_Device_t *device,
+                                     const uint8_t *data,
+                                     uint16_t length)
+{
+    if ((data == NULL) && (length != 0U))
+    {
+        return USB_Control_Stall(device);
+    }
+
+    if (length > device->control_setup.wLength)
+    {
+        length = device->control_setup.wLength;
+    }
+
+    g_control.stage = USB_CONTROL_STAGE_DATA_IN;
+    return USB_Endpoint_Transfer(device, USB_EP0_IN,
+                                 (uint8_t *)data, length);
+}
+
+static USB_Status_t USB_Control_GetStatus(USB_Device_t *device)
+{
+    uint8_t recipient =
+        (uint8_t)(device->control_setup.bmRequestType &
+                  USB_REQ_RECIPIENT_MASK);
+    uint16_t status = 0U;
+
+    if (device->control_setup.wValue != 0U ||
+        device->control_setup.wLength != 2U)
+    {
+        return USB_Control_Stall(device);
+    }
+
+    if (recipient == USB_REQ_RECIPIENT_DEVICE)
+    {
+        status = device->self_powered ? 1U : 0U;
+        status |= device->remote_wakeup_enabled ? 2U : 0U;
+    }
+    else if (recipient == USB_REQ_RECIPIENT_INTERFACE)
+    {
+        if (device->state != USB_DEVICE_STATE_CONFIGURED)
+        {
+            return USB_Control_Stall(device);
+        }
+    }
+    else if (recipient == USB_REQ_RECIPIENT_ENDPOINT)
+    {
+        uint8_t ep = (uint8_t)device->control_setup.wIndex;
+        uint32_t i;
+
+        for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
+        {
+            if ((device->endpoints[i].is_open != 0U) &&
+                (device->endpoints[i].address == ep))
+            {
+                status = device->endpoints[i].halted ? 1U : 0U;
+                break;
+            }
+        }
+
+        if (i == USB_DEVICE_MAX_ENDPOINTS)
+        {
+            return USB_Control_Stall(device);
+        }
+    }
+    else
+    {
+        return USB_Control_Stall(device);
+    }
+
+    g_control.status_buffer[0] = (uint8_t)status;
+    g_control.status_buffer[1] = (uint8_t)(status >> 8U);
+    return USB_Control_Send(device, g_control.status_buffer, 2U);
+}
+
+static USB_Status_t USB_Control_HandleStandard(USB_Device_t *device)
+{
+    const USB_SetupPacket_t *setup = &device->control_setup;
+    uint8_t recipient =
+        (uint8_t)(setup->bmRequestType & USB_REQ_RECIPIENT_MASK);
+
+    switch (setup->bRequest)
+    {
+        case USB_REQ_GET_DESCRIPTOR:
+        {
+            const uint8_t *descriptor = NULL;
+            uint16_t descriptor_length = 0U;
+
+            if (((setup->bmRequestType & USB_REQ_DIR_IN) == 0U) ||
+                (device->config.get_descriptor == NULL))
+            {
+                return USB_Control_Stall(device);
+            }
+
+            if (device->config.get_descriptor(
+                    device->config.descriptor_context,
+                    (uint8_t)(setup->wValue >> 8U),
+                    (uint8_t)setup->wValue,
+                    setup->wIndex,
+                    &descriptor,
+                    &descriptor_length) != USB_STATUS_OK)
+            {
+                return USB_Control_Stall(device);
+            }
+
+            return USB_Control_Send(device, descriptor, descriptor_length);
+        }
+
+        case USB_REQ_SET_ADDRESS:
+            if ((recipient != USB_REQ_RECIPIENT_DEVICE) ||
+                ((setup->bmRequestType & USB_REQ_DIR_IN) != 0U) ||
+                (setup->wIndex != 0U) || (setup->wLength != 0U) ||
+                (setup->wValue > 127U))
+            {
+                return USB_Control_Stall(device);
+            }
+            g_control.pending_address = (uint8_t)setup->wValue;
+            return USB_Control_StatusIn(
+                device, USB_CONTROL_STAGE_DEFERRED_ADDRESS);
+
+        case USB_REQ_GET_CONFIGURATION:
+            if ((recipient != USB_REQ_RECIPIENT_DEVICE) ||
+                (setup->wLength != 1U) ||
+                ((setup->bmRequestType & USB_REQ_DIR_IN) == 0U))
+            {
+                return USB_Control_Stall(device);
+            }
+            g_control.status_buffer[0] = g_control.configuration;
+            return USB_Control_Send(device, g_control.status_buffer, 1U);
+
+        case USB_REQ_SET_CONFIGURATION:
+            if ((recipient != USB_REQ_RECIPIENT_DEVICE) ||
+                ((setup->bmRequestType & USB_REQ_DIR_IN) != 0U) ||
+                (setup->wLength != 0U) ||
+                (setup->wValue > USB_DEVICE_MAX_CONFIGURATIONS))
+            {
+                return USB_Control_Stall(device);
+            }
+            g_control.pending_configuration = (uint8_t)setup->wValue;
+            return USB_Control_StatusIn(
+                device, USB_CONTROL_STAGE_DEFERRED_CONFIGURATION);
+
+        case USB_REQ_GET_STATUS:
+            if ((setup->bmRequestType & USB_REQ_DIR_IN) == 0U)
+            {
+                return USB_Control_Stall(device);
+            }
+            return USB_Control_GetStatus(device);
+
+        case USB_REQ_CLEAR_FEATURE:
+        case USB_REQ_SET_FEATURE:
+            if ((recipient != USB_REQ_RECIPIENT_ENDPOINT) ||
+                (setup->wValue != USB_FEATURE_ENDPOINT_HALT) ||
+                (setup->wLength != 0U))
+            {
+                return USB_Control_Stall(device);
+            }
+            if (setup->bRequest == USB_REQ_SET_FEATURE)
+            {
+                return USB_Endpoint_Stall(
+                    device, (uint8_t)setup->wIndex) == USB_STATUS_OK
+                    ? USB_Control_StatusIn(device, USB_CONTROL_STAGE_IDLE)
+                    : USB_Control_Stall(device);
+            }
+            return USB_Endpoint_ClearStall(
+                device, (uint8_t)setup->wIndex) == USB_STATUS_OK
+                ? USB_Control_StatusIn(device, USB_CONTROL_STAGE_IDLE)
+                : USB_Control_Stall(device);
+
+        default:
+            return USB_Control_Stall(device);
+    }
+}
+
+void USB_Control_Init(USB_Device_t *device)
+{
+    (void)memset(&g_control, 0, sizeof(g_control));
+    (void)USB_Endpoint_Open(device, USB_EP0_OUT, USB_ENDPOINT_CONTROL,
+                            USB_EP0_MAX_PACKET_SIZE, 0U);
+    (void)USB_Endpoint_Open(device, USB_EP0_IN, USB_ENDPOINT_CONTROL,
+                            USB_EP0_MAX_PACKET_SIZE, 0U);
+}
+
+USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
+                                 const USB_Event_t *event)
+{
+    if ((device == NULL) || (event == NULL))
+    {
+        return USB_STATUS_INVALID_PARAM;
+    }
+
+    if (event->type == USB_EVENT_SETUP)
+    {
+        (void)USB_Endpoint_ClearStall(device, USB_EP0_OUT);
+        (void)USB_Endpoint_ClearStall(device, USB_EP0_IN);
+        device->control_setup = event->setup;
+        g_control.stage = USB_CONTROL_STAGE_IDLE;
+
+        if ((event->setup.bmRequestType & USB_REQ_TYPE_MASK) ==
+            USB_REQ_TYPE_STANDARD)
+        {
+            return USB_Control_HandleStandard(device);
+        }
+
+        if (device->config.setup_request != NULL)
+        {
+            return device->config.setup_request(
+                device->config.setup_context, &event->setup);
+        }
+
+        return USB_Control_Stall(device);
+    }
+
+    if (event->type == USB_EVENT_DATA_IN)
+    {
+        if (event->endpoint_address != USB_EP0_IN)
+        {
+            return USB_STATUS_OK;
+        }
+
+        if (g_control.stage == USB_CONTROL_STAGE_DATA_IN)
+        {
+            return USB_Control_StatusIn(device,
+                                        USB_CONTROL_STAGE_STATUS_OUT);
+        }
+
+        if (g_control.stage == USB_CONTROL_STAGE_DEFERRED_ADDRESS)
+        {
+            USB_Status_t status = device->config.hal->set_address(
+                device->config.hal_context, g_control.pending_address);
+            if (status == USB_STATUS_OK)
+            {
+                device->address = g_control.pending_address;
+                device->state = (device->address == 0U)
+                    ? USB_DEVICE_STATE_DEFAULT
+                    : USB_DEVICE_STATE_ADDRESSED;
+                g_control.stage = USB_CONTROL_STAGE_IDLE;
+            }
+            return status;
+        }
+
+        if (g_control.stage == USB_CONTROL_STAGE_DEFERRED_CONFIGURATION)
+        {
+            USB_Status_t status = USB_STATUS_OK;
+            if (device->config.set_configuration != NULL)
+            {
+                status = device->config.set_configuration(
+                    device->config.configuration_context,
+                    g_control.pending_configuration);
+            }
+            if (status == USB_STATUS_OK)
+            {
+                g_control.configuration = g_control.pending_configuration;
+                device->state = (g_control.configuration == 0U)
+                    ? ((device->address == 0U)
+                        ? USB_DEVICE_STATE_DEFAULT
+                        : USB_DEVICE_STATE_ADDRESSED)
+                    : USB_DEVICE_STATE_CONFIGURED;
+                g_control.stage = USB_CONTROL_STAGE_IDLE;
+            }
+            return status;
+        }
+
+        g_control.stage = USB_CONTROL_STAGE_IDLE;
+        return USB_STATUS_OK;
+    }
+
+    if (event->type == USB_EVENT_DATA_OUT)
+    {
+        if ((event->endpoint_address == USB_EP0_OUT) &&
+            (g_control.stage == USB_CONTROL_STAGE_STATUS_OUT))
+        {
+            g_control.stage = USB_CONTROL_STAGE_IDLE;
+            return USB_STATUS_OK;
+        }
+
+        return USB_Control_Stall(device);
+    }
+
+    if (event->type == USB_EVENT_BUS_RESET)
+    {
+        (void)memset(&g_control, 0, sizeof(g_control));
+        device->address = 0U;
+        device->state = USB_DEVICE_STATE_DEFAULT;
+        return USB_STATUS_OK;
+    }
+
+    return USB_STATUS_OK;
+}
