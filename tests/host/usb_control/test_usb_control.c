@@ -1452,6 +1452,40 @@ static void TestClassEventFailureIsNotHiddenByUnsupportedControlRequest(void)
     assert(mock.class_event_count == (uint8_t)(class_events_before + 2U));
 }
 
+static void TestEndpointOpenRejectsInvalidTypePairings(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    uint8_t open_count_before;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    open_count_before = mock.open_count;
+
+    /* EP0 is reserved for control transfers in both directions. */
+    assert(USB_Endpoint_Open(&device, 0x00U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_INVALID_PARAM);
+    assert(USB_Endpoint_Open(&device, 0x80U, USB_ENDPOINT_INTERRUPT,
+                             64U, 0U) == USB_STATUS_INVALID_PARAM);
+
+    /* Non-zero endpoint numbers cannot use the control transfer type. */
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_CONTROL,
+                             64U, 0U) == USB_STATUS_INVALID_PARAM);
+
+    /* Reject enum values outside the public endpoint-type definition. */
+    assert(USB_Endpoint_Open(&device, 0x02U,
+                             (USB_EndpointType_t)0xFFU,
+                             64U, 0U) == USB_STATUS_INVALID_PARAM);
+
+    /* Invalid requests must be rejected before reaching the HAL. */
+    assert(mock.open_count == open_count_before);
+    assert(CountOpenEndpoints(&device) == 2U);
+}
+
 static void TestEndpointTransferRespectsHaltAndSuspend(void)
 {
     MockUsb_t mock = {0};
@@ -1835,6 +1869,7 @@ int main(void)
     TestBusResetClearsDeviceAndEndpointState();
     TestIndependentDeviceInstances();
     TestClassEventFailureIsNotHiddenByUnsupportedControlRequest();
+    TestEndpointOpenRejectsInvalidTypePairings();
     TestEndpointTransferRespectsHaltAndSuspend();
     TestSuspendResumeRestoresAddressedAndConfiguredStates();
     TestClosedEndpointCompletionIsIgnored();
