@@ -9,6 +9,9 @@ add_executable(test_stm32g0_target
     test_stm32g0_target.c
     ../../../Drivers/target/stm32/stm32g0/stm32g0_target.c
     ../../../Drivers/target/stm32/stm32g0/stm32g0_flash.c
+    ../../../Drivers/target/target_validation.c
+    ../../../Libraries/crc/crc.c
+    ../../../Drivers/swd/test/target_image.c
 )
 
 target_include_directories(test_stm32g0_target PRIVATE
