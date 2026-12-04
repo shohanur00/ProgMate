@@ -104,6 +104,7 @@ struct USB_Device
 
     uint8_t initialized;
     uint8_t started;
+    uint8_t bus_reset_pending;
 };
 
 USB_Status_t USB_Device_Init(USB_Device_t *device,
