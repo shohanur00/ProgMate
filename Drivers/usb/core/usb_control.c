@@ -230,7 +230,10 @@ static USB_Status_t USB_Control_Abort(USB_Device_t *device,
 
 static USB_Status_t USB_Control_Stall(USB_Device_t *device)
 {
-    (void)USB_Control_Abort(device, 1U);
+    if (USB_Control_Abort(device, 1U) != USB_STATUS_OK)
+    {
+        return USB_STATUS_ERROR;
+    }
     return USB_STATUS_UNSUPPORTED;
 }
 
@@ -441,13 +444,22 @@ static USB_Status_t USB_Control_HandleStandard(USB_Device_t *device)
                     device, USB_CONTROL_STAGE_DEFERRED_CONFIGURATION);
                 if (status != USB_STATUS_OK)
                 {
+                    USB_Status_t rollback_status = USB_STATUS_OK;
+
                     if (device->config.set_configuration != NULL)
                     {
-                        (void)device->config.set_configuration(
+                        rollback_status = device->config.set_configuration(
                             device->config.configuration_context,
                             device->control_configuration);
                     }
+
                     device->control_pending_configuration = 0U;
+                    device->control_stage = USB_CONTROL_STAGE_IDLE;
+
+                    if (rollback_status != USB_STATUS_OK)
+                    {
+                        return USB_STATUS_ERROR;
+                    }
                 }
                 return status;
             }
@@ -661,24 +673,30 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
 
         if (device->control_stage == USB_CONTROL_STAGE_DEFERRED_CONFIGURATION)
         {
-            USB_Status_t status = USB_STATUS_OK;
-            if ((status == USB_STATUS_OK) &&
-                (device->control_pending_configuration == 0U))
+            USB_Status_t cleanup_status = USB_STATUS_OK;
+
+            /*
+             * STATUS IN has completed, so the host has accepted the new
+             * configuration. Commit the protocol state before best-effort
+             * endpoint teardown; never leave the host and device disagreeing
+             * about the active configuration if a HAL close operation fails.
+             */
+            device->control_configuration =
+                device->control_pending_configuration;
+            device->state = (device->control_configuration == 0U)
+                ? ((device->address == 0U)
+                    ? USB_DEVICE_STATE_DEFAULT
+                    : USB_DEVICE_STATE_ADDRESSED)
+                : USB_DEVICE_STATE_CONFIGURED;
+            device->control_pending_configuration = 0U;
+            device->control_stage = USB_CONTROL_STAGE_IDLE;
+
+            if (device->control_configuration == 0U)
             {
-                status = USB_Control_CloseNonControlEndpoints(device);
+                cleanup_status =
+                    USB_Control_CloseNonControlEndpoints(device);
             }
-            if (status == USB_STATUS_OK)
-            {
-                device->control_configuration =
-                    device->control_pending_configuration;
-                device->state = (device->control_configuration == 0U)
-                    ? ((device->address == 0U)
-                        ? USB_DEVICE_STATE_DEFAULT
-                        : USB_DEVICE_STATE_ADDRESSED)
-                    : USB_DEVICE_STATE_CONFIGURED;
-                device->control_stage = USB_CONTROL_STAGE_IDLE;
-            }
-            return status;
+            return cleanup_status;
         }
 
         device->control_stage = USB_CONTROL_STAGE_IDLE;
