@@ -271,10 +271,36 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
         }
 
         /*
-         * EP0 cancellation is handled by USB_Control_OnEvent(). Cancel and
-         * explicitly close every non-control endpoint before dropping its
-         * software record. A physical bus reset may reset controller state,
-         * but the portable core must not assume that every HAL does so.
+         * EP0 cancellation is handled by USB_Control_OnEvent(). If a prior
+         * EP0 initialization rollback could not close an endpoint, finish
+         * that close before clearing the endpoint registry. Otherwise the
+         * retained HAL resource would be silently forgotten on reset retry.
+         */
+        {
+            uint32_t i;
+
+            for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
+            {
+                USB_Endpoint_t *endpoint = &device->endpoints[i];
+
+                if ((endpoint->is_open != 0U) &&
+                    (endpoint->closing != 0U) &&
+                    ((endpoint->address & 0x0FU) == 0U))
+                {
+                    status = USB_Endpoint_Close(device, endpoint->address);
+                    if (status != USB_STATUS_OK)
+                    {
+                        return status;
+                    }
+                }
+            }
+        }
+
+        /*
+         * Cancel and explicitly close every non-control endpoint before
+         * dropping its software record. A physical bus reset may reset
+         * controller state, but the portable core must not assume that every
+         * HAL does so.
          *
          * Keep the registry intact if cancellation or close fails. A later
          * event retries both operations; the HAL close hook must therefore
