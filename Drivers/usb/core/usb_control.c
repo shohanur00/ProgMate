@@ -73,11 +73,6 @@ static void USB_Control_ClearPendingOut(USB_Device_t *device)
 static USB_Status_t USB_Control_CancelEndpoint(USB_Device_t *device,
                                                uint8_t endpoint_address)
 {
-    if (device->config.hal->transfer_cancel == NULL)
-    {
-        return USB_STATUS_OK;
-    }
-
     return device->config.hal->transfer_cancel(
         device->config.hal_context, endpoint_address);
 }

@@ -25,7 +25,8 @@ static uint8_t USB_Device_ConfigValid(const USB_DeviceConfig_t *config)
         (config->hal->transfer_submit == NULL) ||
         (config->hal->endpoint_stall == NULL) ||
         (config->hal->endpoint_clear_stall == NULL) ||
-        (config->hal->irq_handler == NULL))
+        (config->hal->irq_handler == NULL) ||
+        (config->hal->transfer_cancel == NULL))
     {
         return 0U;
     }
