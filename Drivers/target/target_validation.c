@@ -80,7 +80,12 @@ SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
 
     /* Round only the target write span; keep image_size and image_crc32 original. */
-    if (meta->image_size > (UINT32_MAX - (uint32_t)(meta->program_unit_bytes - 1U)))
+    if ((target->program_alignment_bytes == 0U) ||
+        ((target->program_mode != TARGET_FLASH_PROGRAM_STANDARD) &&
+         (target->program_mode != TARGET_FLASH_PROGRAM_FAST) &&
+         (target->program_mode != TARGET_FLASH_PROGRAM_BURST)) ||
+        (target->erase_value == 0U && meta->program_unit_bytes == 0U) ||
+        (meta->image_size > (UINT32_MAX - (uint32_t)(meta->program_unit_bytes - 1U))))
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
     padded_program_size =
         ((meta->image_size + (uint32_t)meta->program_unit_bytes - 1U) /
