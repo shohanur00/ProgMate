@@ -22,8 +22,7 @@ typedef enum
     TARGET_FLASH_ERASE_RANGE
 } Target_FlashEraseMode_t;
 
-/* Only STANDARD is currently implemented by the generic engine.
- * FAST/BURST remain reserved until a driver provides matching operations. */
+/* Programming strategy is selected through the corresponding driver callback. */
 typedef enum
 {
     TARGET_FLASH_PROGRAM_STANDARD = 0,
@@ -31,8 +30,8 @@ typedef enum
     TARGET_FLASH_PROGRAM_BURST
 } Target_FlashProgramMode_t;
 
-#define TARGET_FLASH_FLAG_REQUIRES_ERASED       (1UL << 0)
-#define TARGET_FLASH_FLAG_SUPPORTS_PARTIAL_WRITE (1UL << 1)
+#define TARGET_FLASH_FLAG_REQUIRES_ERASED        (1UL << 0) /* Erase before programming. */
+#define TARGET_FLASH_FLAG_SUPPORTS_PARTIAL_WRITE (1UL << 1) /* Final unit may be short. */
 
 typedef struct
 {
@@ -73,7 +72,7 @@ typedef struct
     uint32_t flash_size;
     uint32_t sram_start;
     uint32_t sram_size;
-    uint32_t erase_unit_bytes;
+    uint32_t erase_unit_bytes; /* Minimum span-rounding quantum; driver owns real geometry. */
     uint32_t capabilities;
     uint32_t program_flags;
     const Target_FlashOps_t *ops;
