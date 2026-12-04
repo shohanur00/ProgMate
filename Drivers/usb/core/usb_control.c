@@ -206,6 +206,15 @@ static USB_Status_t USB_Control_Abort(USB_Device_t *device,
         USB_Control_ClearPendingOut(device);
     }
 
+    /*
+     * Do not discard the control transaction while either direction may
+     * still be active. A later SETUP/reset can retry cancellation safely.
+     */
+    if ((out_status != USB_STATUS_OK) || (in_status != USB_STATUS_OK))
+    {
+        return USB_STATUS_ERROR;
+    }
+
     if ((device->control_stage ==
          USB_CONTROL_STAGE_DEFERRED_CONFIGURATION) &&
         (device->config.set_configuration != NULL))
@@ -213,13 +222,14 @@ static USB_Status_t USB_Control_Abort(USB_Device_t *device,
         /*
          * Configuration resources were prepared before the status stage.
          * If a new SETUP/reset aborts that request, restore the active
-         * configuration before discarding the pending value.
+         * configuration before discarding the pending value. Preserve the
+         * transaction if rollback fails so a later abort can retry it.
          */
         if (device->config.set_configuration(
                 device->config.configuration_context,
                 device->control_configuration) != USB_STATUS_OK)
         {
-            in_status = USB_STATUS_ERROR;
+            return USB_STATUS_ERROR;
         }
     }
 
@@ -231,13 +241,13 @@ static USB_Status_t USB_Control_Abort(USB_Device_t *device,
 
     if (stall_endpoints != 0U)
     {
-        (void)USB_Endpoint_Stall(device, USB_EP0_OUT);
-        (void)USB_Endpoint_Stall(device, USB_EP0_IN);
-    }
+        USB_Status_t out_stall = USB_Endpoint_Stall(device, USB_EP0_OUT);
+        USB_Status_t in_stall = USB_Endpoint_Stall(device, USB_EP0_IN);
 
-    if ((out_status != USB_STATUS_OK) || (in_status != USB_STATUS_OK))
-    {
-        return USB_STATUS_ERROR;
+        if ((out_stall != USB_STATUS_OK) || (in_stall != USB_STATUS_OK))
+        {
+            return USB_STATUS_ERROR;
+        }
     }
 
     return USB_STATUS_OK;
