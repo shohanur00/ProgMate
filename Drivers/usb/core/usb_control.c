@@ -608,8 +608,14 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
             return USB_STATUS_ERROR;
         }
 
-        (void)USB_Endpoint_ClearStall(device, USB_EP0_OUT);
-        (void)USB_Endpoint_ClearStall(device, USB_EP0_IN);
+        if (USB_Endpoint_ClearStall(device, USB_EP0_OUT) != USB_STATUS_OK)
+        {
+            return USB_STATUS_ERROR;
+        }
+        if (USB_Endpoint_ClearStall(device, USB_EP0_IN) != USB_STATUS_OK)
+        {
+            return USB_STATUS_ERROR;
+        }
         device->control_setup = event->setup;
         device->control_stage = USB_CONTROL_STAGE_IDLE;
         device->control_transfer_length = 0U;
