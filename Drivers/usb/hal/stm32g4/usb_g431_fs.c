@@ -361,7 +361,9 @@ static USB_Status_t USB_G431_EndpointOpen(void *context, uint8_t address,
         pma = &endpoint->tx_pma;
         USB_G431_PMAWrite16(USB_G431_EP_TX_ADDR(ep), *pma);
         USB_G431_PMAWrite16(USB_G431_EP_TX_COUNT(ep), 0U);
-        USB_G431_SetTxStatus(ep, USB_EP_TX_NAK);
+        USB_G431_EPUpdate(ep, USB_EP_TX_NAK,
+            (uint16_t)(*USB_G431_EPReg(ep) & USB_EPRX_STAT),
+            0U, 0U, 1U, 0U);
     }
     else
     {
@@ -369,8 +371,10 @@ static USB_Status_t USB_G431_EndpointOpen(void *context, uint8_t address,
         USB_G431_PMAWrite16(USB_G431_EP_RX_ADDR(ep), *pma);
         USB_G431_PMAWrite16(USB_G431_EP_RX_COUNT(ep),
                             USB_G431_EncodeRxSize(max_packet_size));
-        USB_G431_SetRxStatus(ep, (ep == 0U)
-            ? USB_EP_RX_VALID : USB_EP_RX_NAK);
+        USB_G431_EPUpdate(ep,
+            (uint16_t)(*USB_G431_EPReg(ep) & USB_EPTX_STAT),
+            (ep == 0U) ? USB_EP_RX_VALID : USB_EP_RX_NAK,
+            0U, 0U, 0U, 1U);
     }
     return USB_STATUS_OK;
 }
