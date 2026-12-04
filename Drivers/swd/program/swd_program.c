@@ -327,7 +327,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
         chunk_bytes = program_size - offset;
         if (chunk_bytes > chunk_limit) chunk_bytes = chunk_limit;
 
-        (void)memset(workspace, 0xFF, chunk_bytes);
+        (void)memset(workspace, target->erase_value, chunk_bytes);
         valid_bytes = (offset < image_size) ? (image_size - offset) : 0U;
         if (valid_bytes > chunk_bytes) valid_bytes = chunk_bytes;
 
