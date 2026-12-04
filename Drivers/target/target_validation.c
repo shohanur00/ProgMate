@@ -49,6 +49,7 @@ SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
     Target_RuntimeInfo_t actual = {0U};
     SWD_Status_t status;
     uint32_t expected_package_size;
+    uint32_t padded_program_size;
     uint32_t reserved_index;
 
     if (report != NULL)
@@ -67,18 +68,25 @@ SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
         (meta->header_size != TARGET_PACKAGE_HEADER_SIZE) ||
         (meta->protocol_id != TARGET_PACKAGE_PROTOCOL_SWD) ||
         (meta->image_size == 0U) ||
-        ((meta->image_size % sizeof(uint32_t)) != 0U) ||
         (meta->image_offset != meta->header_size) ||
         (meta->image_size > (UINT32_MAX - meta->image_offset)))
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
 
     expected_package_size = meta->image_offset + meta->image_size;
     if ((meta->package_size != expected_package_size) ||
-        (meta->image_size > meta->flash_size_bytes) ||
         (meta->program_unit_bytes == 0U) ||
-        ((meta->image_size % meta->program_unit_bytes) != 0U) ||
         (memchr(meta->firmware_name, '\0', sizeof(meta->firmware_name)) == NULL) ||
         (memchr(meta->target_name, '\0', sizeof(meta->target_name)) == NULL))
+        return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
+
+    /* Round only the target write span; keep image_size and image_crc32 original. */
+    if (meta->image_size > (UINT32_MAX - (uint32_t)(meta->program_unit_bytes - 1U)))
+        return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
+    padded_program_size =
+        ((meta->image_size + (uint32_t)meta->program_unit_bytes - 1U) /
+         (uint32_t)meta->program_unit_bytes) * (uint32_t)meta->program_unit_bytes;
+    if ((padded_program_size > meta->flash_size_bytes) ||
+        ((meta->flash_start_address % meta->program_unit_bytes) != 0U))
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
 
     /* Header metadata controls target selection and destructive Flash actions. */
@@ -149,8 +157,8 @@ SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
             if (meta->erase_unit_bytes == 0U)
                 return Validation_Fail(report, TARGET_VALIDATION_FLASH_GEOMETRY_MISMATCH);
 
-            erase_units = meta->image_size / meta->erase_unit_bytes;
-            if ((meta->image_size % meta->erase_unit_bytes) != 0U)
+            erase_units = padded_program_size / meta->erase_unit_bytes;
+            if ((padded_program_size % meta->erase_unit_bytes) != 0U)
                 erase_units++;
 
             if ((erase_units > (UINT32_MAX / meta->erase_unit_bytes)) ||
