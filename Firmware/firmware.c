@@ -31,13 +31,13 @@ void Firmware_Setup(void)
 
     GPIO_Init();
 
-    usb_device_ready = (USB_DeviceApp_Init() == USB_STATUS_OK) ? 1U : 0U;
-
     TimeCore_Init();
 
     LOG_Init();
 
     Version_LOG();
+
+    usb_device_ready = (USB_DeviceApp_Init() == USB_STATUS_OK) ? 1U : 0U;
 
     LED_timer = TimeCore_CreateTimer(200);
     Target_Reset_timer = TimeCore_CreateTimer(15000);
