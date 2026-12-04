@@ -20,6 +20,10 @@ typedef struct
     uint8_t configuration_count;
     uint8_t fail_open_enabled;
     uint8_t fail_open_endpoint;
+    uint8_t fail_close_enabled;
+    uint8_t fail_transfer_enabled;
+    uint8_t fail_transfer_endpoint;
+    uint16_t fail_transfer_length;
     uint8_t *last_buffer;
     uint16_t last_length;
     uint8_t transfer_count;
@@ -100,7 +104,8 @@ static USB_Status_t Mock_EndpointClose(void *context, uint8_t address)
     MockUsb_t *mock = (MockUsb_t *)context;
     (void)address;
     mock->close_count++;
-    return USB_STATUS_OK;
+    return (mock->fail_close_enabled != 0U)
+        ? USB_STATUS_ERROR : USB_STATUS_OK;
 }
 
 static USB_Status_t Mock_Transfer(void *context, uint8_t address,
@@ -116,6 +121,12 @@ static USB_Status_t Mock_Transfer(void *context, uint8_t address,
         mock->transfer_endpoints[mock->transfer_count] = address;
     }
     mock->transfer_count++;
+    if ((mock->fail_transfer_enabled != 0U) &&
+        (mock->fail_transfer_endpoint == address) &&
+        (mock->fail_transfer_length == length))
+    {
+        return USB_STATUS_ERROR;
+    }
     return USB_STATUS_OK;
 }
 
@@ -370,6 +381,84 @@ static void TestSetAddressAndConfiguration(void)
     assert(device.state == USB_DEVICE_STATE_ADDRESSED);
     assert(CountOpenEndpoints(&device) == 2U);
     assert(mock.close_count == 2U);
+}
+
+static void TestConfigurationCommitSurvivesEndpointCloseFailure(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.get_descriptor = Mock_GetConfigurationDescriptor;
+    config.configuration_count = 1U;
+    config.set_configuration = Mock_SetConfiguration;
+    config.configuration_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    SendSetup(&device, 0x00U, 0x05U, 4U, 0U, 0U);
+    SendInComplete(&device);
+    SendSetup(&device, 0x00U, 0x09U, 5U, 0U, 0U);
+    SendInComplete(&device);
+    assert(device.state == USB_DEVICE_STATE_CONFIGURED);
+
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+    mock.fail_close_enabled = 1U;
+
+    SendSetup(&device, 0x00U, 0x09U, 0U, 0U, 0U);
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_DATA_IN;
+    event.endpoint_address = 0x80U;
+
+    /* The host has acknowledged STATUS IN: configuration zero is committed. */
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
+    assert(device.control_configuration == 0U);
+    assert(device.state == USB_DEVICE_STATE_ADDRESSED);
+    assert(device.control_stage == 0U);
+    /* Failed HAL close is surfaced and the endpoint remains tracked as open. */
+    assert(CountOpenEndpoints(&device) == 3U);
+}
+
+static void TestConfigurationStatusSubmitFailureRollsBack(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.get_descriptor = Mock_GetConfigurationDescriptor;
+    config.configuration_count = 1U;
+    config.set_configuration = Mock_SetConfiguration;
+    config.configuration_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    SendSetup(&device, 0x00U, 0x05U, 4U, 0U, 0U);
+    SendInComplete(&device);
+
+    mock.fail_transfer_enabled = 1U;
+    mock.fail_transfer_endpoint = 0x80U;
+    mock.fail_transfer_length = 0U;
+
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_SETUP;
+    event.setup.bmRequestType = 0x00U;
+    event.setup.bRequest = 0x09U;
+    event.setup.wValue = 5U;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
+
+    assert(mock.configuration_count == 2U);
+    assert(mock.last_configuration == 0U);
+    assert(device.control_configuration == 0U);
+    assert(device.state == USB_DEVICE_STATE_ADDRESSED);
+    assert(device.control_stage == 0U);
+    assert(device.control_pending_configuration == 0U);
 }
 
 static void TestInvalidConfigurationStalls(void)
@@ -746,6 +835,8 @@ static void TestEp0OpenFailureIsReportedAndRolledBack(void)
 int main(void)
 {
     TestSetAddressAndConfiguration();
+    TestConfigurationCommitSurvivesEndpointCloseFailure();
+    TestConfigurationStatusSubmitFailureRollsBack();
     TestInvalidConfigurationStalls();
     TestGetDescriptorAndStatusStages();
     TestControlInZlpForPacketAlignedShortResponse();
