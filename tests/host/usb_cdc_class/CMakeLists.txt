@@ -5,7 +5,10 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 add_executable(test_usb_cdc_class
     test_cdc_acm.c
-    ../../../Drivers/usb/class/cdc/cdc_acm.c)
+    ../../../Drivers/usb/class/cdc/cdc_acm.c
+    ../../../Drivers/usb/core/usb_device.c
+    ../../../Drivers/usb/core/usb_endpoint.c
+    ../../../Drivers/usb/core/usb_control.c)
 target_include_directories(test_usb_cdc_class PRIVATE ../../../Drivers)
 target_compile_options(test_usb_cdc_class PRIVATE -Wall -Wextra -Werror)
 enable_testing()
