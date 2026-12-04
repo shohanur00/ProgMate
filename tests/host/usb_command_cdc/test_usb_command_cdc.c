@@ -50,9 +50,11 @@ static void TestCdcCommandBridge(void)
     assert(length==sizeof(request));
     g_rx(g_io_context,request,length);
     assert(bridge.tx_count==1U && bridge.tx_in_flight==1U);
-    assert(g_last_tx_length==10U);
+    /* 9-byte frame overhead + status byte + one response data byte. */
+    assert(g_last_tx_length==11U);
     assert(g_last_tx[3]==7U);
     assert(g_last_tx[4]==(USB_COMMAND_INFO|USB_COMMAND_RESPONSE_BIT));
+    assert(g_last_tx[5]==2U && g_last_tx[6]==0U);
     assert(g_last_tx[7]==USB_COMMAND_STATUS_OK && g_last_tx[8]==0x42U);
     CompleteTx();
     assert(bridge.tx_count==0U && bridge.tx_in_flight==0U);
