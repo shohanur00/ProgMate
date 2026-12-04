@@ -48,7 +48,12 @@ USB_Status_t USB_Endpoint_Open(USB_Device_t *device,
 {
     if ((device == NULL) || (device->initialized == 0U) ||
         (max_packet_size == 0U) ||
-        ((endpoint_address & 0x70U) != 0U))
+        ((endpoint_address & 0x70U) != 0U) ||
+        ((uint32_t)type > (uint32_t)USB_ENDPOINT_INTERRUPT) ||
+        ((((endpoint_address & 0x0FU) == 0U) &&
+          (type != USB_ENDPOINT_CONTROL)) ||
+         (((endpoint_address & 0x0FU) != 0U) &&
+          (type == USB_ENDPOINT_CONTROL))))
     {
         return USB_STATUS_INVALID_PARAM;
     }
