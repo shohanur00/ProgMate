@@ -28,10 +28,14 @@ typedef struct
  * Initial supported configuration:
  * STM32G030xx 32-Kbyte Flash configuration, validated on STM32G030F6.
  *
- * Device ID and memory geometry references:
- * - RM0454 Rev 5, Section 29.10.1, Table 155: STM32G030xx DEV_ID.
- * - DS12991 Rev 6, Table 2: STM32G030x6 Flash/SRAM capacities.
- * - RM0454 Rev 5, Sections 3.2 and 3.3.1: bank organization and page size.
+ * Memory geometry references:
+ * - DS12991 Rev 6, Table 2 and Section 7: STM32G030F6 has 32-Kbyte
+ *   Flash and 8-Kbyte SRAM (the x6 ordering code denotes 32 Kbytes).
+ * - RM0454 Rev 5, Section 3.2: devices up to 128 Kbytes use one bank;
+ *   Flash page size is 2 Kbytes.
+ * - Device ID 0x0466 is retained from the existing driver and prior
+ *   STM32G030F6 hardware identification; the exact RM register-table
+ *   citation for DBGMCU_IDCODE remains to be confirmed.
  */
 static const uint32_t s_g030_32k_flash_sizes[] =
 {
