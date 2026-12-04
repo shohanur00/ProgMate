@@ -20,6 +20,7 @@ typedef struct {
     uint8_t dtr;
     uint8_t rts;
     uint8_t initialized;
+    uint8_t line_coding_buffer[CDC_ACM_LINE_CODING_LENGTH];
 } CDC_ACM_t;
 /* Initialize context to 115200-8-N-1 before USB_Device_Init(). */
 void CDC_ACM_ContextInit(CDC_ACM_t *cdc);
