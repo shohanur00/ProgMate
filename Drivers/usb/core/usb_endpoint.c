@@ -107,6 +107,7 @@ USB_Status_t USB_Endpoint_Close(USB_Device_t *device,
     if (status == USB_STATUS_OK)
     {
         endpoint->is_open = 0U;
+        endpoint->halted = 0U;
     }
 
     return status;
@@ -152,8 +153,16 @@ USB_Status_t USB_Endpoint_Stall(USB_Device_t *device,
         return USB_STATUS_INVALID_PARAM;
     }
 
-    return device->config.hal->endpoint_stall(
+    USB_Status_t status = device->config.hal->endpoint_stall(
         device->config.hal_context, endpoint_address);
+
+    if (status == USB_STATUS_OK)
+    {
+        USB_Endpoint_t *endpoint = USB_EP_Find(device, endpoint_address);
+        endpoint->halted = 1U;
+    }
+
+    return status;
 }
 
 USB_Status_t USB_Endpoint_ClearStall(USB_Device_t *device,
@@ -169,6 +178,14 @@ USB_Status_t USB_Endpoint_ClearStall(USB_Device_t *device,
         return USB_STATUS_INVALID_PARAM;
     }
 
-    return device->config.hal->endpoint_clear_stall(
+    USB_Status_t status = device->config.hal->endpoint_clear_stall(
         device->config.hal_context, endpoint_address);
+
+    if (status == USB_STATUS_OK)
+    {
+        USB_Endpoint_t *endpoint = USB_EP_Find(device, endpoint_address);
+        endpoint->halted = 0U;
+    }
+
+    return status;
 }

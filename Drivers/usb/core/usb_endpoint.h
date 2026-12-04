@@ -18,6 +18,7 @@ typedef struct
 {
     uint8_t address;
     uint8_t is_open;
+    uint8_t halted;
     USB_EndpointType_t type;
     uint16_t max_packet_size;
     uint8_t interval;
