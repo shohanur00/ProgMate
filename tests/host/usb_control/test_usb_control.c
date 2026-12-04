@@ -1100,6 +1100,49 @@ static void TestIndependentDeviceInstances(void)
     assert(device_b.address == 9U);
 }
 
+static void TestEndpointCloseFailureBlocksReuseUntilRetry(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+    uint8_t buffer[8] = {0U};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+
+    mock.fail_close_enabled = 1U;
+    assert(USB_Endpoint_Close(&device, 0x01U) == USB_STATUS_ERROR);
+    assert(device.endpoints[2].is_open != 0U);
+    assert(device.endpoints[2].closing != 0U);
+
+    /* Hardware close is pending: do not allow reuse or endpoint operations. */
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_BUSY);
+    assert(USB_Endpoint_Stall(&device, 0x01U) == USB_STATUS_BUSY);
+    assert(USB_Endpoint_ClearStall(&device, 0x01U) == USB_STATUS_BUSY);
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_BUSY);
+
+    /* A late completion must not be forwarded while close is pending. */
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_DATA_OUT;
+    event.endpoint_address = 0x01U;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+
+    mock.fail_close_enabled = 0U;
+    assert(USB_Endpoint_Close(&device, 0x01U) == USB_STATUS_OK);
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+    assert(USB_Endpoint_Transfer(&device, 0x01U, buffer,
+                                 sizeof(buffer)) == USB_STATUS_OK);
+}
+
 static void TestClosedEndpointCompletionIsIgnored(void)
 {
     MockUsb_t mock = {0};
@@ -1339,6 +1382,7 @@ int main(void)
     TestIndependentDeviceInstances();
     TestEndpointTransferRespectsHaltAndSuspend();
     TestClosedEndpointCompletionIsIgnored();
+    TestEndpointCloseFailureBlocksReuseUntilRetry();
     TestDeviceStopCleansUpEndpointsAndDrivers();
     TestDeviceStopRetriesAfterTransferCancelFailure();
     TestDeviceStopRetriesAfterEndpointCloseFailure();
