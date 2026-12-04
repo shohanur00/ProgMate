@@ -578,6 +578,29 @@ static void USB_G431_IRQHandler(void *context)
     (void)context;
     if (g_usb.initialized == 0U || g_usb.device == NULL) return;
 
+    /* A bus reset invalidates all endpoint transactions; recover it first. */
+    istr = USB->ISTR;
+    if ((istr & USB_ISTR_RESET) != 0U)
+    {
+        USB_Event_t reset_event;
+        uint32_t i;
+        USB->ISTR = (uint16_t)~USB_ISTR_RESET;
+        for (i = 0U; i < USB_G431_EP_COUNT; i++)
+        {
+            g_usb.ep[i].tx.active = 0U;
+            g_usb.ep[i].rx.active = 0U;
+            g_usb.ep[i].tx_open = 0U;
+            g_usb.ep[i].rx_open = 0U;
+        }
+        USB->DADDR = USB_DADDR_EF;
+        USB->BTABLE = 0U;
+        (void)memset(&reset_event, 0, sizeof(reset_event));
+        reset_event.type = USB_EVENT_BUS_RESET;
+        reset_event.speed = USB_SPEED_FULL;
+        (void)USB_Core_OnEvent(g_usb.device, &reset_event);
+        return;
+    }
+
     while (((istr = USB->ISTR) & USB_ISTR_CTR) != 0U && guard++ < 32U)
     {
         uint8_t ep = (uint8_t)(istr & USB_ISTR_EP_ID);
@@ -595,27 +618,6 @@ static void USB_G431_IRQHandler(void *context)
         {
             USB_G431_HandleTx(ep);
         }
-    }
-
-    istr = USB->ISTR;
-    if ((istr & USB_ISTR_RESET) != 0U)
-    {
-        USB_Event_t event;
-        uint32_t i;
-        USB->ISTR = (uint16_t)~USB_ISTR_RESET;
-        for (i = 0U; i < USB_G431_EP_COUNT; i++)
-        {
-            g_usb.ep[i].tx.active = 0U;
-            g_usb.ep[i].rx.active = 0U;
-            g_usb.ep[i].tx_open = 0U;
-            g_usb.ep[i].rx_open = 0U;
-        }
-        USB->DADDR = USB_DADDR_EF;
-        USB->BTABLE = 0U;
-        (void)memset(&event, 0, sizeof(event));
-        event.type = USB_EVENT_BUS_RESET;
-        event.speed = USB_SPEED_FULL;
-        (void)USB_Core_OnEvent(g_usb.device, &event);
     }
 
     istr = USB->ISTR;
