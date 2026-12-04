@@ -14,6 +14,7 @@
 #include <stdbool.h>
 #include "swd/test/swd_flash_test.h"
 #include "swd/test/swd_program_test.h"
+#include "usb/usb_device_app.h"
 
 
 /* --------------------------------------------------------------------------
@@ -22,12 +23,15 @@
 
 static uint8_t LED_timer; // Define the GPIO pin for the LED    
 static uint8_t Target_Reset_timer; // Define the GPIO pin for the LED reset timer
+static uint8_t usb_device_ready;
 
 void Firmware_Setup(void)
 {
     SystemClock_Init();
 
     GPIO_Init();
+
+    usb_device_ready = (USB_DeviceApp_Init() == USB_STATUS_OK) ? 1U : 0U;
 
     TimeCore_Init();
 
@@ -76,6 +80,11 @@ void Firmware_Loop(void)
     if(TimeCore_ContinousExpiredEvent(Target_Reset_timer))
     {
         
+    }
+
+    if (usb_device_ready != 0U)
+    {
+        USB_DeviceApp_Poll();
     }
 
     TimeCore_MainLoop();                                    // Call the main loop function for time-based tasks
