@@ -234,6 +234,26 @@ static void Test_EraseRangeUsesRuntimePageGeometry(void)
     assert(s_erased_pages[0] == 7U);
 }
 
+static void Test_EraseRangeUsesSelectedPageSize(void)
+{
+    STM32G0_FlashContext_t context = MakeContext(16UL * 1024UL);
+
+    /*
+     * Exercise the generic runtime geometry path with a synthetic 1-Kbyte
+     * page configuration. This is a host logic test, not a supported-device
+     * claim or silicon test.
+     */
+    context.page_size_bytes = 1024U;
+    assert(STM32G0_Flash_SetSize(&context, 16UL * 1024UL) == SWD_STATUS_OK);
+
+    Test_Reset();
+    assert(STM32G0_Flash_EraseRange(&context,
+           STM32G0_FLASH_START + 1024U, 2U * 1024U) == SWD_STATUS_OK);
+    assert(s_erase_start_count == 2U);
+    assert(s_erased_pages[0] == 1U);
+    assert(s_erased_pages[1] == 2U);
+}
+
 static void Test_EraseRangeRejectsInvalidRangesAndGeometry(void)
 {
     STM32G0_FlashContext_t context = MakeContext(16UL * 1024UL);
@@ -278,6 +298,7 @@ int main(void)
     Test_ProgramBoundsUseRuntimeCapacity();
     Test_VerifyBoundsUseRuntimeCapacity();
     Test_EraseRangeUsesRuntimePageGeometry();
+    Test_EraseRangeUsesSelectedPageSize();
     Test_EraseRangeRejectsInvalidRangesAndGeometry();
 
     puts("STM32G0 Flash context tests passed.");
