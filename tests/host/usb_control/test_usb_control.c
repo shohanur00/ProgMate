@@ -38,6 +38,8 @@ typedef struct
     uint16_t out_complete_length;
     uint8_t cancel_count;
     uint8_t out_cancel_count;
+    uint8_t connect_count;
+    uint8_t fail_connect_enabled;
     uint8_t disconnect_count;
     uint8_t hal_deinit_count;
     uint8_t class_init_count;
@@ -74,7 +76,13 @@ static void Mock_Deinit(void *context)
 
 static USB_Status_t Mock_Connect(void *context)
 {
-    (void)context;
+    MockUsb_t *mock = (MockUsb_t *)context;
+    mock->connect_count++;
+    if (mock->fail_connect_enabled != 0U)
+    {
+        mock->fail_connect_enabled = 0U;
+        return USB_STATUS_ERROR;
+    }
     return USB_STATUS_OK;
 }
 
@@ -1277,6 +1285,38 @@ static void TestSuspendResumeRestoresAddressedAndConfiguredStates(void)
     assert(device.state == USB_DEVICE_STATE_CONFIGURED);
 }
 
+static void TestDeviceStartRetriesAfterConnectFailure(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    assert(device.state == USB_DEVICE_STATE_DETACHED);
+    assert(device.started == 0U);
+
+    /* A failed HAL connect must not publish an attached/started device. */
+    mock.fail_connect_enabled = 1U;
+    assert(USB_Device_Start(&device) == USB_STATUS_ERROR);
+    assert(mock.connect_count == 1U);
+    assert(device.started == 0U);
+    assert(device.state == USB_DEVICE_STATE_DETACHED);
+
+    /* The caller can retry Start once the HAL is ready. */
+    assert(USB_Device_Start(&device) == USB_STATUS_OK);
+    assert(mock.connect_count == 2U);
+    assert(device.started != 0U);
+    assert(device.state == USB_DEVICE_STATE_ATTACHED);
+
+    assert(USB_Device_Stop(&device) == USB_STATUS_OK);
+    assert(device.initialized == 0U);
+    assert(mock.disconnect_count == 1U);
+    assert(mock.hal_deinit_count == 1U);
+}
+
 static void TestDeviceStopCleansUpEndpointsAndDrivers(void)
 {
     MockUsb_t mock = {0};
@@ -1518,6 +1558,7 @@ int main(void)
     TestSuspendResumeRestoresAddressedAndConfiguredStates();
     TestClosedEndpointCompletionIsIgnored();
     TestEndpointCloseFailureBlocksReuseUntilRetry();
+    TestDeviceStartRetriesAfterConnectFailure();
     TestDeviceStopCleansUpEndpointsAndDrivers();
     TestDeviceStopReinitAndRestartStartsClean();
     TestDeviceStopRetriesAfterTransferCancelFailure();
