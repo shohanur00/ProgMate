@@ -1013,6 +1013,39 @@ static void TestDeviceStopRetriesAfterTransferCancelFailure(void)
     assert(mock.disconnect_count == 1U);
 }
 
+static void TestDeviceStopRetriesAfterEndpointCloseFailure(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.class_driver = &g_mock_class;
+    config.class_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    assert(USB_Device_Start(&device) == USB_STATUS_OK);
+    SendBusReset(&device);
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
+
+    mock.fail_close_enabled = 1U;
+    assert(USB_Device_Stop(&device) == USB_STATUS_ERROR);
+    assert(device.initialized != 0U);
+    assert(CountOpenEndpoints(&device) == 3U);
+    assert(mock.class_deinit_count == 0U);
+    assert(mock.hal_deinit_count == 0U);
+
+    mock.fail_close_enabled = 0U;
+    assert(USB_Device_Stop(&device) == USB_STATUS_OK);
+    assert(device.initialized == 0U);
+    assert(CountOpenEndpoints(&device) == 0U);
+    assert(mock.class_deinit_count == 1U);
+    assert(mock.hal_deinit_count == 1U);
+    assert(mock.disconnect_count == 1U);
+}
+
 static void TestEp0OpenFailureIsReportedAndRolledBack(void)
 {
     MockUsb_t mock = {0};
@@ -1056,6 +1089,7 @@ int main(void)
     TestIndependentDeviceInstances();
     TestDeviceStopCleansUpEndpointsAndDrivers();
     TestDeviceStopRetriesAfterTransferCancelFailure();
+    TestDeviceStopRetriesAfterEndpointCloseFailure();
     TestEp0OpenFailureIsReportedAndRolledBack();
     puts("usb control host tests: PASS");
     return 0;
