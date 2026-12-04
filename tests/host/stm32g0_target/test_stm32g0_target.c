@@ -28,7 +28,7 @@ static SWD_Status_t s_read_failure_status;
 static void Test_SetIdentity(uint32_t device_id, uint32_t revision_id,
                              uint32_t flash_size_kb)
 {
-    s_dp_idcode = 0x2BA01477UL;
+    s_dp_idcode = 0x0BC11477UL;
     s_cpuid = 0x410CC601UL;
     s_dbgmcu_idcode = ((revision_id & 0xFFFFUL) << 16U) |
                       (device_id & 0x0FFFUL);
