@@ -158,7 +158,7 @@ static void Test_SetSizeUsesContextLimits(void)
 static void Test_ProgramBoundsUseRuntimeCapacity(void)
 {
     STM32G0_FlashContext_t context = MakeContext(16UL * 1024UL);
-    const uint32_t data[2] = { 0x12345678UL, 0xA5A55A5AUL };
+    const uint32_t data[4] = { 0x12345678UL, 0xA5A55A5AUL, 0x11223344UL, 0x55667788UL };
 
     Test_Reset();
     assert(STM32G0_Flash_Program(&context,
@@ -170,8 +170,8 @@ static void Test_ProgramBoundsUseRuntimeCapacity(void)
            STM32G0_FLASH_START + (16UL * 1024UL),
            data, 2U) == SWD_STATUS_INVALID_PARAM);
     assert(STM32G0_Flash_Program(&context,
-           STM32G0_FLASH_START + (16UL * 1024UL) - 4UL,
-           data, 2U) == SWD_STATUS_INVALID_PARAM);
+           STM32G0_FLASH_START + (16UL * 1024UL) - 8UL,
+           data, 4U) == SWD_STATUS_INVALID_PARAM);
     assert(s_write_block_calls == 1U);
 }
 
@@ -186,7 +186,7 @@ static void Test_VerifyBoundsUseRuntimeCapacity(void)
 
     assert(STM32G0_Flash_Verify(&context,
            STM32G0_FLASH_START + (16UL * 1024UL) - 4UL,
-           &data, 1U, &mismatches) == SWD_STATUS_OK);
+           &data, 2U, &mismatches) == SWD_STATUS_OK);
     assert(mismatches == 0U);
     assert(s_read_block_calls == 1U);
 
