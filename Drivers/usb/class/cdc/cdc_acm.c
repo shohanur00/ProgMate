@@ -16,6 +16,100 @@ static void CDC_ACM_Deinit(void *context)
     cdc->dtr=0U;
     cdc->rts=0U;
 }
+void CDC_ACM_SetIoCallbacks(CDC_ACM_t *cdc,
+    CDC_ACM_RxCallback_t rx_callback, CDC_ACM_TxCallback_t tx_callback,
+    void *context)
+{
+    if (cdc==NULL) return;
+    cdc->rx_callback=rx_callback;
+    cdc->tx_callback=tx_callback;
+    cdc->io_context=context;
+}
+
+static USB_Status_t CDC_ACM_ArmRx(CDC_ACM_t *cdc)
+{
+    USB_Status_t status;
+    if ((cdc==NULL) || (cdc->device==NULL) || (cdc->configured==0U) ||
+        (cdc->rx_open==0U)) return USB_STATUS_NOT_INITIALIZED;
+    if (cdc->rx_armed!=0U) return USB_STATUS_BUSY;
+    status=USB_Endpoint_Transfer(cdc->device,CDC_ACM_EP_DATA_OUT,
+        cdc->rx_buffer,(uint16_t)sizeof(cdc->rx_buffer));
+    if (status==USB_STATUS_OK) cdc->rx_armed=1U;
+    return status;
+}
+
+USB_Status_t CDC_ACM_SetConfiguration(void *context, uint8_t configuration)
+{
+    CDC_ACM_t *cdc=(CDC_ACM_t *)context;
+    USB_Status_t status;
+    if ((cdc==NULL) || (cdc->device==NULL))
+        return USB_STATUS_INVALID_PARAM;
+    if (cdc->initialized==0U) return USB_STATUS_NOT_INITIALIZED;
+
+    if (configuration==0U) {
+        if (cdc->tx_open!=0U) {
+            status=USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_IN);
+            if (status!=USB_STATUS_OK) return status;
+            cdc->tx_open=0U;
+            if (cdc->tx_busy!=0U && cdc->tx_callback!=NULL)
+                cdc->tx_callback(cdc->io_context,USB_STATUS_ERROR);
+            cdc->tx_busy=0U;
+        }
+        if (cdc->rx_open!=0U) {
+            status=USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_OUT);
+            if (status!=USB_STATUS_OK) return status;
+            cdc->rx_open=0U;
+        }
+        cdc->rx_armed=0U;
+        cdc->configured=0U;
+        return USB_STATUS_OK;
+    }
+    if (configuration!=CDC_ACM_CONFIGURATION_VALUE)
+        return USB_STATUS_UNSUPPORTED;
+    if (cdc->configured!=0U) return USB_STATUS_OK;
+
+    status=USB_Endpoint_Open(cdc->device,CDC_ACM_EP_DATA_OUT,
+        USB_ENDPOINT_BULK,CDC_ACM_FS_BULK_MAX_PACKET_SIZE,0U);
+    if (status!=USB_STATUS_OK) return status;
+    cdc->rx_open=1U;
+
+    status=USB_Endpoint_Open(cdc->device,CDC_ACM_EP_DATA_IN,
+        USB_ENDPOINT_BULK,CDC_ACM_FS_BULK_MAX_PACKET_SIZE,0U);
+    if (status!=USB_STATUS_OK) {
+        (void)USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_OUT);
+        cdc->rx_open=0U;
+        return status;
+    }
+    cdc->tx_open=1U;
+    cdc->configured=1U;
+    status=CDC_ACM_ArmRx(cdc);
+    if (status!=USB_STATUS_OK) {
+        cdc->configured=0U;
+        (void)USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_IN);
+        (void)USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_OUT);
+        cdc->tx_open=0U;
+        cdc->rx_open=0U;
+        cdc->rx_armed=0U;
+        return status;
+    }
+    return USB_STATUS_OK;
+}
+
+USB_Status_t CDC_ACM_Transmit(CDC_ACM_t *cdc,
+    const uint8_t *data, uint16_t length)
+{
+    USB_Status_t status;
+    if ((cdc==NULL) || (data==NULL) || (length==0U))
+        return USB_STATUS_INVALID_PARAM;
+    if ((cdc->configured==0U) || (cdc->tx_open==0U) || (cdc->device==NULL))
+        return USB_STATUS_NOT_INITIALIZED;
+    if (cdc->tx_busy!=0U) return USB_STATUS_BUSY;
+    status=USB_Endpoint_Transfer(cdc->device,CDC_ACM_EP_DATA_IN,
+        (uint8_t *)data,length);
+    if (status==USB_STATUS_OK) cdc->tx_busy=1U;
+    return status;
+}
+
 static USB_Status_t CDC_ACM_OnEvent(void *context, const USB_Event_t *event)
 {
     CDC_ACM_t *cdc=(CDC_ACM_t *)context;
@@ -24,6 +118,31 @@ static USB_Status_t CDC_ACM_OnEvent(void *context, const USB_Event_t *event)
     if (event->type==USB_EVENT_BUS_RESET) {
         cdc->dtr=0U;
         cdc->rts=0U;
+        cdc->configured=0U;
+        cdc->rx_open=0U;
+        cdc->tx_open=0U;
+        cdc->rx_armed=0U;
+        if (cdc->tx_busy!=0U && cdc->tx_callback!=NULL)
+            cdc->tx_callback(cdc->io_context,USB_STATUS_ERROR);
+        cdc->tx_busy=0U;
+        return USB_STATUS_OK;
+    }
+    if ((event->type==USB_EVENT_DATA_OUT) &&
+        (event->endpoint_address==CDC_ACM_EP_DATA_OUT)) {
+        cdc->rx_armed=0U;
+        if ((cdc->configured==0U) || (event->data_length>sizeof(cdc->rx_buffer)))
+            return USB_STATUS_ERROR;
+        if ((event->data_length!=0U) && (cdc->rx_callback!=NULL))
+            cdc->rx_callback(cdc->io_context,cdc->rx_buffer,event->data_length);
+        return CDC_ACM_ArmRx(cdc);
+    }
+    if ((event->type==USB_EVENT_DATA_IN) &&
+        (event->endpoint_address==CDC_ACM_EP_DATA_IN)) {
+        if (cdc->tx_busy!=0U) {
+            cdc->tx_busy=0U;
+            if (cdc->tx_callback!=NULL)
+                cdc->tx_callback(cdc->io_context,USB_STATUS_OK);
+        }
     }
     return USB_STATUS_OK;
 }
