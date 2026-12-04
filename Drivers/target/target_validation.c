@@ -79,16 +79,23 @@ SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
         (memchr(meta->target_name, '\0', sizeof(meta->target_name)) == NULL))
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
 
-    /* Round only the target write span; keep image_size and image_crc32 original. */
-    if ((target->program_alignment_bytes == 0U) ||
-        ((target->program_mode != TARGET_FLASH_PROGRAM_STANDARD) &&
-         (target->program_mode != TARGET_FLASH_PROGRAM_FAST) &&
-         (target->program_mode != TARGET_FLASH_PROGRAM_BURST)) ||
-        (meta->image_size > (UINT32_MAX - (uint32_t)(meta->program_unit_bytes - 1U))))
+    /* Validate physical programming contract; FAST/BURST are not implemented. */
+    if ((target->program_unit_bytes == 0U) ||
+        (target->program_alignment_bytes == 0U) ||
+        (meta->program_unit_bytes != target->program_unit_bytes) ||
+        (target->program_mode != TARGET_FLASH_PROGRAM_STANDARD) ||
+        ((target->program_flags & ~(TARGET_FLASH_FLAG_REQUIRES_ERASED |
+                                    TARGET_FLASH_FLAG_SUPPORTS_PARTIAL_WRITE)) != 0U) ||
+        (meta->image_size > (UINT32_MAX - (uint32_t)(target->program_unit_bytes - 1U))))
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
-    padded_program_size =
-        ((meta->image_size + (uint32_t)meta->program_unit_bytes - 1U) /
-         (uint32_t)meta->program_unit_bytes) * (uint32_t)meta->program_unit_bytes;
+
+    /* Keep source image size/CRC unchanged; only physical span may be rounded. */
+    if ((target->program_flags & TARGET_FLASH_FLAG_SUPPORTS_PARTIAL_WRITE) != 0U)
+        padded_program_size = meta->image_size;
+    else
+        padded_program_size =
+            ((meta->image_size + (uint32_t)target->program_unit_bytes - 1U) /
+             (uint32_t)target->program_unit_bytes) * (uint32_t)target->program_unit_bytes;
     if ((padded_program_size > meta->flash_size_bytes) ||
         ((target->flash_start % target->program_alignment_bytes) != 0U) ||
         ((meta->flash_start_address % target->program_alignment_bytes) != 0U) ||
