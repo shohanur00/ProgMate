@@ -627,6 +627,8 @@ static void TestBusResetClearsDeviceAndEndpointState(void)
 
     config.hal = &g_mock_hal;
     config.hal_context = &mock;
+    config.get_descriptor = Mock_GetConfigurationDescriptor;
+    config.configuration_count = 1U;
     assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
     SendBusReset(&device);
 
