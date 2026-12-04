@@ -38,7 +38,6 @@ static bool Target_IsValid(const Target_Flash_t *target, bool verify)
         (target->program_alignment_bytes == 0U) ||
         ((target->program_unit_bytes % target->program_alignment_bytes) != 0U) ||
         ((target->flash_start % target->program_alignment_bytes) != 0U) ||
-        (target->program_mode != TARGET_FLASH_PROGRAM_STANDARD) ||
         ((target->program_flags & ~(TARGET_FLASH_FLAG_REQUIRES_ERASED |
                                     TARGET_FLASH_FLAG_SUPPORTS_PARTIAL_WRITE)) != 0U)) return false;
 
@@ -280,8 +279,8 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
 
     /*
      * Program the rounded target span. Source CRC covers only image_size;
-     * bytes between image_size and program_size are synthesized as erased
-     * Flash values (0xFF) in the caller's workspace.
+     * bytes between image_size and program_size are synthesized using the
+     * target's declared erased-Flash value in the caller's workspace.
      */
     CRC32_IEEE_Init(&program_crc);
     ReportProgress(callback, context, SWD_PROGRAM_PHASE_PROGRAM, 0U, program_size);
