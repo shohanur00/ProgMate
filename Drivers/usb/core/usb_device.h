@@ -34,7 +34,7 @@ typedef USB_Status_t (*USB_ControlInPrepare_t)(
     void *context, const USB_SetupPacket_t *setup,
     const uint8_t **buffer, uint16_t *length);
 
-/* Prepare a class/vendor control IN data stage. */
+/* Prepare a class/vendor control OUT data stage. */
 typedef USB_Status_t (*USB_ControlOutPrepare_t)(
     void *context, const USB_SetupPacket_t *setup,
     uint8_t **buffer, uint16_t *capacity);
