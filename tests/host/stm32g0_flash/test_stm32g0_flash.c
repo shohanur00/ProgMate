@@ -1,0 +1,208 @@
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "../../../Drivers/target/stm32/stm32g0/stm32g0_flash.h"
+#include "../../../Drivers/target/stm32/stm32g0/stm32g0_target.h"
+#include "../../../Drivers/swd/mem/swd_mem.h"
+#include "../../../Drivers/timecore/timecore.h"
+
+#define TEST_FLASH_BYTES (32UL * 1024UL)
+#define TEST_FLASH_WORDS (TEST_FLASH_BYTES / sizeof(uint32_t))
+#define TEST_CR_ADDRESS  0x40022014UL
+#define TEST_SR_ADDRESS  0x40022010UL
+#define TEST_LOCK_BIT    (1UL << 31U)
+
+static uint32_t s_flash[TEST_FLASH_WORDS];
+static uint32_t s_cr;
+static uint32_t s_sr;
+static uint32_t s_write_block_calls;
+static uint32_t s_read_block_calls;
+
+void Test_Reset(void)
+{
+    for (uint32_t i = 0U; i < TEST_FLASH_WORDS; i++)
+    {
+        s_flash[i] = 0xFFFFFFFFUL;
+    }
+
+    s_cr = 0U;
+    s_sr = 0U;
+    s_write_block_calls = 0U;
+    s_read_block_calls = 0U;
+}
+
+uint32_t TimeCore_GetTick(void)
+{
+    return 0U;
+}
+
+SWD_Status_t SWD_Mem_Init(void)
+{
+    return SWD_STATUS_OK;
+}
+
+SWD_Status_t SWD_Mem_Read32(uint32_t address, uint32_t *value)
+{
+    if (value == NULL) { return SWD_STATUS_INVALID_PARAM; }
+
+    if (address == TEST_CR_ADDRESS) { *value = s_cr; return SWD_STATUS_OK; }
+    if (address == TEST_SR_ADDRESS) { *value = s_sr; return SWD_STATUS_OK; }
+
+    return SWD_STATUS_INVALID_PARAM;
+}
+
+SWD_Status_t SWD_Mem_Write32(uint32_t address, uint32_t value)
+{
+    if (address == TEST_CR_ADDRESS)
+    {
+        s_cr = value;
+        return SWD_STATUS_OK;
+    }
+
+    if (address == TEST_SR_ADDRESS)
+    {
+        s_sr &= ~value;
+        return SWD_STATUS_OK;
+    }
+
+    return SWD_STATUS_INVALID_PARAM;
+}
+
+SWD_Status_t SWD_Mem_ReadBlock(uint32_t address, uint32_t *buffer, uint32_t words)
+{
+    uint32_t offset;
+
+    if ((buffer == NULL) || (address < STM32G0_FLASH_START) ||
+        ((address & 3UL) != 0U))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    offset = (address - STM32G0_FLASH_START) / sizeof(uint32_t);
+    if ((offset > TEST_FLASH_WORDS) || (words > (TEST_FLASH_WORDS - offset)))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    memcpy(buffer, &s_flash[offset], words * sizeof(uint32_t));
+    s_read_block_calls++;
+    return SWD_STATUS_OK;
+}
+
+SWD_Status_t SWD_Mem_WriteBlock(uint32_t address, const uint32_t *buffer,
+                                uint32_t words)
+{
+    uint32_t offset;
+
+    if ((buffer == NULL) || (address < STM32G0_FLASH_START) ||
+        ((address & 3UL) != 0U))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    offset = (address - STM32G0_FLASH_START) / sizeof(uint32_t);
+    if ((offset > TEST_FLASH_WORDS) || (words > (TEST_FLASH_WORDS - offset)))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    memcpy(&s_flash[offset], buffer, words * sizeof(uint32_t));
+    s_write_block_calls++;
+    return SWD_STATUS_OK;
+}
+
+static STM32G0_FlashContext_t MakeContext(void)
+{
+    STM32G0_FlashContext_t context =
+    {
+        .flash_size_bytes = 0U,
+        .max_flash_bytes = TEST_FLASH_BYTES,
+        .sram_size_bytes = 8UL * 1024UL,
+        .page_size_bytes = STM32G0_FLASH_ERASE_UNIT,
+        .bank_layout = STM32G0_BANK_LAYOUT_SINGLE
+    };
+
+    assert(STM32G0_Flash_SetSize(&context, TEST_FLASH_BYTES) == SWD_STATUS_OK);
+    return context;
+}
+
+static void Test_SetSizeUsesContextLimits(void)
+{
+    STM32G0_FlashContext_t context =
+    {
+        .flash_size_bytes = 0U,
+        .max_flash_bytes = 16UL * 1024UL,
+        .sram_size_bytes = 8UL * 1024UL,
+        .page_size_bytes = STM32G0_FLASH_ERASE_UNIT,
+        .bank_layout = STM32G0_BANK_LAYOUT_SINGLE
+    };
+
+    assert(STM32G0_Flash_SetSize(&context, 16UL * 1024UL) == SWD_STATUS_OK);
+    assert(context.flash_size_bytes == 16UL * 1024UL);
+
+    assert(STM32G0_Flash_SetSize(&context, 32UL * 1024UL) ==
+           SWD_STATUS_INVALID_PARAM);
+    assert(context.flash_size_bytes == 16UL * 1024UL);
+
+    assert(STM32G0_Flash_SetSize(&context, 16UL * 1024UL + 4UL) ==
+           SWD_STATUS_INVALID_PARAM);
+    assert(context.flash_size_bytes == 16UL * 1024UL);
+
+    context.page_size_bytes = 0U;
+    assert(STM32G0_Flash_SetSize(&context, 8UL * 1024UL) ==
+           SWD_STATUS_INVALID_PARAM);
+}
+
+static void Test_ProgramBoundsUseRuntimeCapacity(void)
+{
+    STM32G0_FlashContext_t context = MakeContext();
+    const uint32_t data[2] = { 0x12345678UL, 0xA5A55A5AUL };
+
+    Test_Reset();
+    assert(STM32G0_Flash_Program(&context,
+           STM32G0_FLASH_START + TEST_FLASH_BYTES - 8UL,
+           data, 2U) == SWD_STATUS_OK);
+    assert(s_write_block_calls == 1U);
+
+    assert(STM32G0_Flash_Program(&context,
+           STM32G0_FLASH_START + TEST_FLASH_BYTES,
+           data, 2U) == SWD_STATUS_INVALID_PARAM);
+    assert(STM32G0_Flash_Program(&context,
+           STM32G0_FLASH_START + TEST_FLASH_BYTES - 4UL,
+           data, 2U) == SWD_STATUS_INVALID_PARAM);
+    assert(s_write_block_calls == 1U);
+}
+
+static void Test_VerifyBoundsUseRuntimeCapacity(void)
+{
+    STM32G0_FlashContext_t context = MakeContext();
+    const uint32_t data = 0xCAFEBABEUL;
+    uint32_t mismatches = 99U;
+
+    Test_Reset();
+    s_flash[TEST_FLASH_WORDS - 1U] = data;
+
+    assert(STM32G0_Flash_Verify(&context,
+           STM32G0_FLASH_START + TEST_FLASH_BYTES - 4UL,
+           &data, 1U, &mismatches) == SWD_STATUS_OK);
+    assert(mismatches == 0U);
+    assert(s_read_block_calls == 1U);
+
+    mismatches = 99U;
+    assert(STM32G0_Flash_Verify(&context,
+           STM32G0_FLASH_START + TEST_FLASH_BYTES,
+           &data, 1U, &mismatches) == SWD_STATUS_INVALID_PARAM);
+    assert(s_read_block_calls == 1U);
+}
+
+int main(void)
+{
+    Test_SetSizeUsesContextLimits();
+    Test_ProgramBoundsUseRuntimeCapacity();
+    Test_VerifyBoundsUseRuntimeCapacity();
+
+    puts("STM32G0 Flash context tests passed.");
+    return 0;
+}
