@@ -1,8 +1,3 @@
-/* Archived original 32 KB STM32G0 image and package descriptor.
- * Retained here for reference; the active padding-test image is
- * target_image_g0_pa0.c.
- */
-#if 0
 #include "target_image.h"
 
 /* Generated from flash.bin. Exact 32 KB image preserved as little-endian words. */
@@ -1083,5 +1078,3 @@ const Target_ImagePackage_t g_target_package =
     },
     .image = g_target_image
 };
-
-#endif /* archived original target image */
