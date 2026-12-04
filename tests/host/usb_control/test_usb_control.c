@@ -45,6 +45,7 @@ typedef struct
     uint8_t class_init_count;
     uint8_t class_deinit_count;
     uint8_t class_event_count;
+    USB_Status_t class_event_status;
     uint8_t fail_disconnect_enabled;
 } MockUsb_t;
 
@@ -304,7 +305,7 @@ static USB_Status_t Mock_ClassEvent(void *context, const USB_Event_t *event)
     MockUsb_t *mock = (MockUsb_t *)context;
     (void)event;
     mock->class_event_count++;
-    return USB_STATUS_OK;
+    return mock->class_event_status;
 }
 
 static const USB_ClassDriver_t g_mock_class =
@@ -1192,6 +1193,42 @@ static void TestClosedEndpointCompletionIsIgnored(void)
     assert(mock.class_event_count == (uint8_t)(events_before + 1U));
 }
 
+static void TestClassEventFailureIsNotHiddenByUnsupportedControlRequest(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event = {0};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.class_driver = &g_mock_class;
+    config.class_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+
+    /*
+     * An unsupported standard request is stalled by the control layer.
+     * The class callback still observes the SETUP event, and its own failure
+     * must be returned rather than masked by USB_STATUS_UNSUPPORTED.
+     */
+    event.type = USB_EVENT_SETUP;
+    event.setup.bmRequestType = 0x00U;
+    event.setup.bRequest = 0x7FU; /* Unsupported standard request. */
+    mock.class_event_status = USB_STATUS_ERROR;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
+    assert(mock.class_event_count == 1U);
+
+    /*
+     * When the class callback succeeds, preserve UNSUPPORTED so the caller
+     * still knows the control request was not handled.
+     */
+    mock.class_event_status = USB_STATUS_OK;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_UNSUPPORTED);
+    assert(mock.class_event_count == 2U);
+}
+
 static void TestEndpointTransferRespectsHaltAndSuspend(void)
 {
     MockUsb_t mock = {0};
@@ -1572,6 +1609,7 @@ int main(void)
     TestControlErrorAbortsAndStalls();
     TestBusResetClearsDeviceAndEndpointState();
     TestIndependentDeviceInstances();
+    TestClassEventFailureIsNotHiddenByUnsupportedControlRequest();
     TestEndpointTransferRespectsHaltAndSuspend();
     TestSuspendResumeRestoresAddressedAndConfiguredStates();
     TestClosedEndpointCompletionIsIgnored();
