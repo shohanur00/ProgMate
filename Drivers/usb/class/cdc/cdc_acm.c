@@ -1,7 +1,6 @@
 #include "cdc_acm.h"
 #include <stddef.h>
 #include <string.h>
-static uint8_t g_line_coding_buffer[CDC_ACM_LINE_CODING_LENGTH];
 static USB_Status_t CDC_ACM_Init(void *context)
 {
     CDC_ACM_t *cdc=(CDC_ACM_t *)context;
@@ -78,8 +77,8 @@ USB_Status_t CDC_ACM_ControlOutPrepare(void *context,
         (setup->wIndex!=CDC_ACM_CONTROL_INTERFACE) ||
         (setup->wLength!=CDC_ACM_LINE_CODING_LENGTH))
         return USB_STATUS_UNSUPPORTED;
-    *buffer=g_line_coding_buffer;
-    *capacity=sizeof(g_line_coding_buffer);
+    *buffer=cdc->line_coding_buffer;
+    *capacity=sizeof(cdc->line_coding_buffer);
     return USB_STATUS_OK;
 }
 USB_Status_t CDC_ACM_ControlOutComplete(void *context,
