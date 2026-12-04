@@ -74,28 +74,29 @@ USB_Status_t CDC_ACM_SetConfiguration(void *context, uint8_t configuration)
         return USB_STATUS_UNSUPPORTED;
     if (cdc->configured!=0U) return USB_STATUS_OK;
 
-    status=USB_Endpoint_Open(cdc->device,CDC_ACM_EP_DATA_OUT,
-        USB_ENDPOINT_BULK,CDC_ACM_FS_BULK_MAX_PACKET_SIZE,0U);
-    if (status!=USB_STATUS_OK) return status;
-    cdc->rx_open=1U;
-
-    status=USB_Endpoint_Open(cdc->device,CDC_ACM_EP_DATA_IN,
-        USB_ENDPOINT_BULK,CDC_ACM_FS_BULK_MAX_PACKET_SIZE,0U);
-    if (status!=USB_STATUS_OK) {
-        (void)USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_OUT);
-        cdc->rx_open=0U;
-        return status;
+    if (cdc->rx_open==0U) {
+        status=USB_Endpoint_Open(cdc->device,CDC_ACM_EP_DATA_OUT,
+            USB_ENDPOINT_BULK,CDC_ACM_FS_BULK_MAX_PACKET_SIZE,0U);
+        if (status!=USB_STATUS_OK) return status;
+        cdc->rx_open=1U;
     }
-    cdc->tx_open=1U;
+
+    if (cdc->tx_open==0U) {
+        status=USB_Endpoint_Open(cdc->device,CDC_ACM_EP_DATA_IN,
+            USB_ENDPOINT_BULK,CDC_ACM_FS_BULK_MAX_PACKET_SIZE,0U);
+        if (status!=USB_STATUS_OK) return status;
+        cdc->tx_open=1U;
+    }
     cdc->configured=1U;
     status=CDC_ACM_ArmRx(cdc);
     if (status!=USB_STATUS_OK) {
         cdc->configured=0U;
-        (void)USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_IN);
-        (void)USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_OUT);
-        cdc->tx_open=0U;
-        cdc->rx_open=0U;
-        cdc->rx_armed=0U;
+        if (USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_IN)==USB_STATUS_OK)
+            cdc->tx_open=0U;
+        if (USB_Endpoint_Close(cdc->device,CDC_ACM_EP_DATA_OUT)==USB_STATUS_OK) {
+            cdc->rx_open=0U;
+            cdc->rx_armed=0U;
+        }
         return status;
     }
     return USB_STATUS_OK;
