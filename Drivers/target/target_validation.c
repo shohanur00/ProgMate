@@ -79,7 +79,7 @@ SWD_Status_t Target_ValidatePackageMetadata(const Target_Flash_t *target,
         (memchr(meta->target_name, '\0', sizeof(meta->target_name)) == NULL))
         return Validation_Fail(report, TARGET_VALIDATION_BAD_PACKAGE);
 
-    /* Validate physical programming contract; FAST/BURST are not implemented. */
+    /* Validate physical programming contract and selected driver operation. */
     if ((target->program_unit_bytes == 0U) ||
         (target->program_alignment_bytes == 0U) ||
         (meta->program_unit_bytes != target->program_unit_bytes) ||
