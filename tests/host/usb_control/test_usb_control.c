@@ -214,6 +214,11 @@ static void Mock_ControlOutCancel(
 {
     MockUsb_t *mock = (MockUsb_t *)context;
     (void)setup;
+    /*
+     * The controller must have stopped EP0 transfers before the application
+     * is told that its OUT buffer can be reused.
+     */
+    assert(mock->cancel_count >= 3U);
     mock->out_cancel_count++;
 }
 
@@ -348,6 +353,13 @@ static void TestGetDescriptorAndStatusStages(void)
     config.get_descriptor = Mock_GetDescriptor;
     assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
     SendBusReset(&device);
+
+    /* EP0 exists in the DEFAULT state and supports GET_STATUS. */
+    SendSetup(&device, 0x82U, 0x00U, 0U, 0x0080U, 2U);
+    assert(mock.last_endpoint == 0x80U);
+    assert(mock.last_length == 2U);
+    assert(mock.last_buffer != NULL);
+    assert(mock.last_buffer[0] == 0U && mock.last_buffer[1] == 0U);
 
     SendSetup(&device, 0x80U, 0x06U, 0x0100U, 0U, 18U);
     assert(mock.last_endpoint == 0x80U);
