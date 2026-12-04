@@ -584,7 +584,12 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
          */
         if (USB_Control_Abort(device, 0U) != USB_STATUS_OK)
         {
-            return USB_Control_Stall(device);
+            /*
+             * Cancellation did not complete, so do not retry indirectly
+             * through the stall path or accept the new request. The next
+             * SETUP/reset event may retry the abort.
+             */
+            return USB_STATUS_ERROR;
         }
 
         (void)USB_Endpoint_ClearStall(device, USB_EP0_OUT);
