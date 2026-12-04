@@ -25,7 +25,9 @@
  * Target limits:
  *   - Runtime Flash capacity is stored in STM32G0_FlashContext_t, not in
  *     module-global state. Each target instance must own its context.
- *   - STM32G0_Flash_SetSize() accepts only non-zero erase-unit multiples.
+ *   - STM32G0_Flash_SetSize() requires a selected device context containing
+ *     non-zero max_flash_bytes, page_size_bytes, and a known bank layout.
+ *     It accepts only non-zero page-size multiples within max_flash_bytes.
  *   - Any address range outside the active Flash size is rejected with
  *     SWD_STATUS_INVALID_PARAM before anything is written.
  *
@@ -68,10 +70,12 @@ typedef struct
 /**
  * @brief Set the detected Flash capacity for this target instance.
  * @param context Target-owned runtime context.
- * @param bytes Flash capacity in bytes; must be a non-zero erase-unit multiple
- *              not greater than STM32G0_FLASH_MAX_SIZE_BYTES.
+ * @param bytes Flash capacity in bytes; must be a non-zero multiple of the
+ *              selected context page_size_bytes and not greater than
+ *              context->max_flash_bytes. Device limits must be populated first.
  * @retval SWD_STATUS_OK            size accepted
- * @retval SWD_STATUS_INVALID_PARAM unsupported size; previous size is retained
+ * @retval SWD_STATUS_INVALID_PARAM missing device limits or unsupported size;
+ *                                  previous Flash capacity is retained
  */
 SWD_Status_t STM32G0_Flash_SetSize(STM32G0_FlashContext_t *context, uint32_t bytes);
 
