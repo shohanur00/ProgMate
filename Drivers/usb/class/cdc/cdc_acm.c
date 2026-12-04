@@ -65,6 +65,33 @@ USB_Status_t CDC_ACM_SetupRequest(void *context,
     }
     return USB_STATUS_UNSUPPORTED;
 }
+USB_Status_t CDC_ACM_ControlInPrepare(void *context,
+    const USB_SetupPacket_t *setup, const uint8_t **buffer,
+    uint16_t *length)
+{
+    CDC_ACM_t *cdc=(CDC_ACM_t *)context;
+    uint32_t baud;
+    if ((cdc==NULL) || (setup==NULL) || (buffer==NULL) || (length==NULL))
+        return USB_STATUS_INVALID_PARAM;
+    if (cdc->initialized==0U) return USB_STATUS_NOT_INITIALIZED;
+    if ((setup->bmRequestType!=0xA1U) || (setup->bRequest!=0x21U) ||
+        (setup->wIndex!=CDC_ACM_CONTROL_INTERFACE) || (setup->wValue!=0U) ||
+        (setup->wLength==0U))
+        return USB_STATUS_UNSUPPORTED;
+
+    baud=cdc->line_coding.baud_rate;
+    cdc->control_in_buffer[0]=(uint8_t)baud;
+    cdc->control_in_buffer[1]=(uint8_t)(baud>>8U);
+    cdc->control_in_buffer[2]=(uint8_t)(baud>>16U);
+    cdc->control_in_buffer[3]=(uint8_t)(baud>>24U);
+    cdc->control_in_buffer[4]=cdc->line_coding.stop_bits;
+    cdc->control_in_buffer[5]=cdc->line_coding.parity;
+    cdc->control_in_buffer[6]=cdc->line_coding.data_bits;
+    *buffer=cdc->control_in_buffer;
+    *length=CDC_ACM_LINE_CODING_LENGTH;
+    return USB_STATUS_OK;
+}
+
 USB_Status_t CDC_ACM_ControlOutPrepare(void *context,
     const USB_SetupPacket_t *setup, uint8_t **buffer, uint16_t *capacity)
 {
