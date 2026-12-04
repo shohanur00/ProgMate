@@ -322,14 +322,25 @@ void SWD_FlashTestImageF4(void)
         &validation,
         NULL);
 
-    LOG_INFO(LOG_MODULE_SWD,
-             "F4 package validation: %s, SWD=%d, DPIDR=0x%08lX, CPUID=0x%08lX, DBGMCU_IDCODE=0x%08lX, Flash=%lu bytes",
+    /*
+     * Keep identity fields on separate lines. The logger has a bounded line
+     * buffer; the previous combined line was truncated before the IDCODE
+     * and Flash-size fields could be read reliably from the serial log.
+     */
+    LOG_INFO(LOG_MODULE_SWD, "F4 validation: %s, SWD=%d",
              Target_ValidationResultName(validation.result),
-             (int)validation.swd_status,
+             (int)validation.swd_status);
+    LOG_INFO(LOG_MODULE_SWD, "F4 DPIDR=0x%08lX, CPUID=0x%08lX",
              (unsigned long)validation.actual.dp_idcode,
-             (unsigned long)validation.actual.cpuid,
+             (unsigned long)validation.actual.cpuid);
+    LOG_INFO(LOG_MODULE_SWD,
+             "F4 DBGMCU_IDCODE=0x%08lX, Device ID=0x%03lX, Revision=0x%04lX",
              (unsigned long)validation.actual.dbg_idcode,
-             (unsigned long)validation.actual.flash_size_bytes);
+             (unsigned long)validation.actual.device_id,
+             (unsigned long)validation.actual.revision_id);
+    LOG_INFO(LOG_MODULE_SWD, "F4 Flash size: %lu bytes (%lu KB)",
+             (unsigned long)validation.actual.flash_size_bytes,
+             (unsigned long)(validation.actual.flash_size_bytes / 1024UL));
 
     if (status != SWD_STATUS_OK)
     {
