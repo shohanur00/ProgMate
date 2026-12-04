@@ -347,6 +347,16 @@ static void TestSetAddressAndConfiguration(void)
     assert(device.state == USB_DEVICE_STATE_CONFIGURED);
     assert(device.control_configuration == 5U);
 
+    /* A superseding SETUP must roll back an uncommitted configuration. */
+    SendSetup(&device, 0x00U, 0x09U, 0U, 0U, 0U);
+    assert(mock.last_configuration == 0U);
+    assert(mock.configuration_count == 2U);
+    SendSetup(&device, 0x80U, 0x08U, 0U, 0U, 1U);
+    assert(mock.last_configuration == 5U);
+    assert(mock.configuration_count == 3U);
+    assert(device.control_configuration == 5U);
+    assert(device.state == USB_DEVICE_STATE_CONFIGURED);
+
     /* Unconfiguration must close every non-control endpoint. */
     assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
                              64U, 0U) == USB_STATUS_OK);
