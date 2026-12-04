@@ -30,6 +30,11 @@ typedef USB_Status_t (*USB_SetupRequest_t)(
  * writable buffer and its capacity; the buffer must remain valid until the
  * matching completion callback is invoked or the transfer is cancelled.
  */
+typedef USB_Status_t (*USB_ControlInPrepare_t)(
+    void *context, const USB_SetupPacket_t *setup,
+    const uint8_t **buffer, uint16_t *length);
+
+/* Prepare a class/vendor control IN data stage. */
 typedef USB_Status_t (*USB_ControlOutPrepare_t)(
     void *context, const USB_SetupPacket_t *setup,
     uint8_t **buffer, uint16_t *capacity);
@@ -64,6 +69,8 @@ typedef struct
     void *descriptor_context;
     USB_SetupRequest_t setup_request;
     void *setup_context;
+    USB_ControlInPrepare_t control_in_prepare;
+    void *control_in_context;
     USB_ControlOutPrepare_t control_out_prepare;
     USB_ControlOutComplete_t control_out_complete;
     void *control_out_context;
