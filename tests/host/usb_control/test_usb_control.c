@@ -510,6 +510,7 @@ static void TestNewSetupCancelsPendingOutTransfer(void)
 
     config.hal = &g_mock_hal;
     config.hal_context = &mock;
+    config.get_descriptor = Mock_GetDescriptor;
     config.control_out_prepare = Mock_ControlOutPrepare;
     config.control_out_complete = Mock_ControlOutComplete;
     config.control_out_context = &mock;
