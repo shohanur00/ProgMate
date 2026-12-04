@@ -230,8 +230,8 @@ void SWD_TestProgramImage(void)
 
 /*
  * DESTRUCTIVE F4 test: programs the dedicated STM32F401RCT6 test package.
- * The payload is a small PC13 blink image, but this test intentionally leaves
- * the target halted because this API is used to validate the F4 Flash driver.
+ * After successful programming and verification, reset and run the target
+ * so the dedicated PC13 blink firmware starts executing.
  */
 void SWD_FlashTestImageF4(void)
 {
@@ -250,8 +250,8 @@ void SWD_FlashTestImageF4(void)
     LOG_INFO(LOG_MODULE_SWD,
              "STM32F401RCT6 PACKAGE: program %lu bytes, DESTRUCTIVE",
              (unsigned long)g_target_package_f4.metadata.image_size);
-    LOG_WARNING(LOG_MODULE_SWD,
-                "F4 test payload is a dedicated F401 image; target will remain halted");
+    LOG_INFO(LOG_MODULE_SWD,
+             "F4 test payload is a dedicated F401 image; target will run after verification");
 
     storage_status = Storage_Ram_Init(&s_image_storage,
                                       &s_image_storage_context,
@@ -360,6 +360,15 @@ void SWD_FlashTestImageF4(void)
     }
 
     LOG_INFO(LOG_MODULE_SWD, "F4 package verification: PASS");
-    LOG_INFO(LOG_MODULE_SWD,
-             "F4 target remains halted; SWD_Program_RunTarget() was intentionally not called");
+
+    /* Start the newly programmed F401 image only after verification passes. */
+    status = SWD_Program_RunTarget();
+    if (status != SWD_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SWD, "F4 target release/reset: FAIL (%d)", status);
+        return;
+    }
+
+    LOG_INFO(LOG_MODULE_SWD, "F4 target release/reset: PASS");
+    LOG_INFO(LOG_MODULE_SWD, "F4 test: ALL PASSED");
 }
