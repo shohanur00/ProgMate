@@ -270,26 +270,49 @@ SWD_Status_t STM32G0_Flash_EraseRange(const STM32G0_FlashContext_t *context,
     uint32_t first_page;
     uint32_t page_count;
     uint32_t sr = 0U;
+    uint32_t page_size;
 
-    if ((context == NULL) || (context->flash_size_bytes == 0U) || (size == 0U) ||
-        ((address % STM32G0_FLASH_ERASE_UNIT) != 0U) ||
-        ((size % STM32G0_FLASH_ERASE_UNIT) != 0U) ||
+    /*
+     * This implementation only supports the single-bank page-number
+     * encoding. Dual-bank erase requires bank-relative PNB/BKER handling.
+     */
+    if ((context == NULL) ||
+        (context->flash_size_bytes == 0U) ||
+        (context->max_flash_bytes == 0U) ||
+        (context->flash_size_bytes > context->max_flash_bytes) ||
+        (context->page_size_bytes == 0U) ||
+        (context->bank_layout != STM32G0_BANK_LAYOUT_SINGLE) ||
+        (size == 0U) ||
         (address < G0F_FLASH_START))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
 
+    page_size = context->page_size_bytes;
     offset = address - G0F_FLASH_START;
-    if ((offset >= context->flash_size_bytes) ||
+
+    if (((offset % page_size) != 0U) ||
+        ((size % page_size) != 0U) ||
+        (offset >= context->flash_size_bytes) ||
         (size > (context->flash_size_bytes - offset)))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
 
-    first_page = offset / STM32G0_FLASH_ERASE_UNIT;
-    page_count = size / STM32G0_FLASH_ERASE_UNIT;
+    first_page = offset / page_size;
+    page_count = size / page_size;
 
-    /* STM32G030F6 is single-bank: BKER remains zero. */
+    /*
+     * PNB is a 10-bit page number in the currently supported single-bank
+     * implementation. Reject ranges that cannot be represented safely.
+     */
+    if ((first_page > (G0F_CR_PNB_MASK >> 3U)) ||
+        (page_count == 0U) ||
+        (page_count > ((G0F_CR_PNB_MASK >> 3U) - first_page + 1U)))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
     for (uint32_t i = 0U; i < page_count; i++)
     {
         const uint32_t page = first_page + i;
@@ -297,12 +320,8 @@ SWD_Status_t STM32G0_Flash_EraseRange(const STM32G0_FlashContext_t *context,
                             ((page << 3U) & G0F_CR_PNB_MASK);
 
         status = Flash_Prepare();
-        if (status != SWD_STATUS_OK)
-        {
-            return status;
-        }
+        if (status != SWD_STATUS_OK) { return status; }
 
-        /* RM0454: set PER + PNB, then trigger by setting STRT. */
         status = SWD_Mem_Write32(G0F_REG_CR, cr);
         if (status != SWD_STATUS_OK)
         {
