@@ -167,7 +167,7 @@ int main(void)
 {
     TestSuccessfulLiveRead();
     TestMissingTarget();
-    TestSwDFailureStopsSequence();
+    TestSwdFailureStopsSequence();
     TestIdentityFailureDoesNotPublishPartialInfo();
     puts("USB command SWD target tests: PASS");
     return 0;
