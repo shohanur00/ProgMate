@@ -1235,6 +1235,47 @@ static void TestEndpointTransferRespectsHaltAndSuspend(void)
     assert(mock.transfer_count == 3U);
 }
 
+static void TestSuspendResumeRestoresAddressedAndConfiguredStates(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event = {0};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.configuration_count = 1U;
+    config.set_configuration = Mock_SetConfiguration;
+    config.configuration_context = &mock;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+
+    /* Addressed state must survive a complete suspend/resume cycle. */
+    SendSetup(&device, 0x00U, 0x05U, 9U, 0U, 0U);
+    SendInComplete(&device);
+    assert(device.state == USB_DEVICE_STATE_ADDRESSED);
+
+    event.type = USB_EVENT_SUSPEND;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(device.state == USB_DEVICE_STATE_SUSPENDED);
+    event.type = USB_EVENT_RESUME;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(device.state == USB_DEVICE_STATE_ADDRESSED);
+
+    /* Configured state must also be restored, not downgraded to ADDRESSED. */
+    SendSetup(&device, 0x00U, 0x09U, 1U, 0U, 0U);
+    SendInComplete(&device);
+    assert(device.state == USB_DEVICE_STATE_CONFIGURED);
+
+    event.type = USB_EVENT_SUSPEND;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(device.state == USB_DEVICE_STATE_SUSPENDED);
+    event.type = USB_EVENT_RESUME;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(device.state == USB_DEVICE_STATE_CONFIGURED);
+}
+
 static void TestDeviceStopCleansUpEndpointsAndDrivers(void)
 {
     MockUsb_t mock = {0};
@@ -1381,6 +1422,7 @@ int main(void)
     TestBusResetClearsDeviceAndEndpointState();
     TestIndependentDeviceInstances();
     TestEndpointTransferRespectsHaltAndSuspend();
+    TestSuspendResumeRestoresAddressedAndConfiguredStates();
     TestClosedEndpointCompletionIsIgnored();
     TestEndpointCloseFailureBlocksReuseUntilRetry();
     TestDeviceStopCleansUpEndpointsAndDrivers();
