@@ -851,13 +851,11 @@ static void TestNewSetupCancelsPendingOutTransfer(void)
     assert(mock.last_endpoint == 0x80U);
 }
 
-static void TestNewSetupStopsWhenClearStallFails(void)
+static void TestNewSetupDoesNotClearEp0StallInSoftware(void)
 {
     MockUsb_t mock = {0};
     USB_Device_t device;
     USB_DeviceConfig_t config = {0};
-    USB_Event_t event = {0};
-    uint8_t transfers_before;
 
     config.hal = &g_mock_hal;
     config.hal_context = &mock;
@@ -866,26 +864,16 @@ static void TestNewSetupStopsWhenClearStallFails(void)
     assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
     SendBusReset(&device);
 
-    transfers_before = mock.transfer_count;
-    mock.fail_clear_stall_enabled = 1U;
-    mock.fail_clear_stall_endpoint = 0x00U;
-    event.type = USB_EVENT_SETUP;
-    event.setup.bmRequestType = 0x80U;
-    event.setup.bRequest = 0x06U;
-    event.setup.wValue = 0x0100U;
-    event.setup.wLength = 18U;
-
-    /* Do not process the new request if either EP0 direction stays stalled. */
-    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
-    assert(mock.clear_stall_count == 1U);
-    assert(mock.transfer_count == transfers_before);
-    assert(device.control_stage == 0U); /* IDLE */
-
-    /* A later SETUP retries both clear-stall operations and proceeds. */
-    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
-    assert(mock.clear_stall_count == 3U);
-    assert(mock.transfer_count == (uint8_t)(transfers_before + 1U));
+    /*
+     * A real SETUP token automatically clears EP0 STALL and establishes the
+     * required control-transfer DATA toggles in the peripheral. The portable
+     * control layer must not issue endpoint_clear_stall for EP0 here.
+     */
+    SendSetup(&device, 0x80U, 0x06U, 0x0100U, 0U, 18U);
+    assert(mock.clear_stall_count == 0U);
+    assert(mock.transfer_count == 1U);
     assert(device.control_stage == 1U); /* DATA_IN */
+    assert(mock.last_endpoint == 0x80U);
 }
 
 static void TestPendingOutCancellationFailureCanBeRetried(void)
@@ -1953,7 +1941,7 @@ int main(void)
     TestControlOutDataStage();
     TestControlOutRejectsOversizedCompletion();
     TestNewSetupCancelsPendingOutTransfer();
-    TestNewSetupStopsWhenClearStallFails();
+    TestNewSetupDoesNotClearEp0StallInSoftware();
     TestPendingOutCancellationFailureCanBeRetried();
     TestBusResetCancelsPendingOutTransfer();
     TestBusResetRetriesPendingOutCancellation();
