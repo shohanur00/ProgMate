@@ -105,25 +105,70 @@ USB_Status_t USB_Device_Start(USB_Device_t *device)
     return status;
 }
 
-void USB_Device_Stop(USB_Device_t *device)
+USB_Status_t USB_Device_Stop(USB_Device_t *device)
 {
+    USB_Status_t result = USB_STATUS_OK;
+    uint32_t i;
+
     if ((device == NULL) || (device->initialized == 0U))
     {
-        return;
+        return USB_STATUS_NOT_INITIALIZED;
     }
+
+    /*
+     * Disconnect first so the host cannot start new transactions while
+     * software cancels transfers and releases endpoint resources.
+     */
     if (device->started != 0U)
     {
         device->config.hal->disconnect(device->config.hal_context);
+        device->started = 0U;
     }
+
+    device->state = USB_DEVICE_STATE_DETACHED;
+    device->speed = USB_SPEED_UNKNOWN;
+
+    /* Do not deinitialize the class or HAL while DMA may own a buffer. */
+    if (USB_Control_Deinit(device) != USB_STATUS_OK)
+    {
+        return USB_STATUS_ERROR;
+    }
+
+    for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
+    {
+        uint8_t address;
+
+        if (device->endpoints[i].is_open == 0U)
+        {
+            continue;
+        }
+
+        address = device->endpoints[i].address;
+        if (USB_Endpoint_Close(device, address) != USB_STATUS_OK)
+        {
+            result = USB_STATUS_ERROR;
+        }
+    }
+
+    if (result != USB_STATUS_OK)
+    {
+        return result;
+    }
+
     if (device->config.class_driver != NULL)
     {
         device->config.class_driver->deinit(device->config.class_context);
     }
     device->config.hal->deinit(device->config.hal_context);
-    device->state = USB_DEVICE_STATE_DETACHED;
-    device->speed = USB_SPEED_UNKNOWN;
-    device->started = 0U;
+
+    (void)memset(device->endpoints, 0, sizeof(device->endpoints));
+    device->address = 0U;
+    device->control_configuration = 0U;
+    device->remote_wakeup_enabled = 0U;
+    device->state_before_suspend = USB_DEVICE_STATE_DETACHED;
     device->initialized = 0U;
+
+    return USB_STATUS_OK;
 }
 
 USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
