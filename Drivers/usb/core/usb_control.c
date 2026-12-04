@@ -789,6 +789,19 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
     if ((event->type == USB_EVENT_BUS_RESET) ||
         (event->type == USB_EVENT_ERROR))
     {
+        /*
+         * A physical bus reset always returns the USB protocol state to
+         * configuration zero, even if transfer cancellation or resource
+         * rollback must be retried. Use zero as the rollback target before
+         * aborting a deferred SET_CONFIGURATION request.
+         */
+        if (event->type == USB_EVENT_BUS_RESET)
+        {
+            device->control_configuration = 0U;
+            device->address = 0U;
+            device->state = USB_DEVICE_STATE_DEFAULT;
+        }
+
         USB_Status_t abort_status =
             USB_Control_Abort(device, (event->type == USB_EVENT_ERROR) ? 1U : 0U);
 
