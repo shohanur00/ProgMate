@@ -429,6 +429,29 @@ static USB_Status_t USB_Control_HandleStandard(USB_Device_t *device)
             return USB_Control_StatusIn(
                 device, USB_CONTROL_STAGE_DEFERRED_ADDRESS);
 
+        case 0x0AU: /* GET_INTERFACE: only alternate setting zero is exposed. */
+            if ((setup->bmRequestType != 0x81U) ||
+                (device->state != USB_DEVICE_STATE_CONFIGURED) ||
+                (setup->wValue != 0U) ||
+                ((setup->wIndex & 0xFF00U) != 0U) ||
+                (setup->wIndex >= 2U) || (setup->wLength != 1U))
+            {
+                return USB_Control_Stall(device);
+            }
+            device->control_status_buffer[0] = 0U;
+            return USB_Control_Send(device, device->control_status_buffer, 1U);
+
+        case 0x0BU: /* SET_INTERFACE: alternate setting zero only. */
+            if ((setup->bmRequestType != 0x01U) ||
+                (device->state != USB_DEVICE_STATE_CONFIGURED) ||
+                (setup->wValue != 0U) ||
+                ((setup->wIndex & 0xFF00U) != 0U) ||
+                (setup->wIndex >= 2U) || (setup->wLength != 0U))
+            {
+                return USB_Control_Stall(device);
+            }
+            return USB_Control_StatusIn(device, USB_CONTROL_STAGE_STATUS_IN);
+
         case USB_REQ_GET_CONFIGURATION:
             if ((setup->bmRequestType != 0x80U) ||
                 (recipient != USB_REQ_RECIPIENT_DEVICE) ||
