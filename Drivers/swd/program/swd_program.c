@@ -43,9 +43,35 @@ static bool Target_IsValid(const Target_Flash_t *target, bool verify)
                                     TARGET_FLASH_FLAG_SUPPORTS_PARTIAL_WRITE)) != 0U)) return false;
 
     ops = target->ops;
-    return ((ops->unlock != NULL) && (ops->lock != NULL) &&
-            (ops->erase != NULL) && (ops->program != NULL) &&
-            (!verify || (ops->verify != NULL)));
+    if ((ops->unlock == NULL) || (ops->lock == NULL) ||
+        (ops->erase == NULL) || (verify && (ops->verify == NULL)))
+        return false;
+
+    switch ((Target_FlashProgramMode_t)target->program_mode)
+    {
+        case TARGET_FLASH_PROGRAM_STANDARD: return (ops->program != NULL);
+        case TARGET_FLASH_PROGRAM_FAST:     return (ops->program_fast != NULL);
+        case TARGET_FLASH_PROGRAM_BURST:    return (ops->program_burst != NULL);
+        default:                            return false;
+    }
+}
+
+static SWD_Status_t ProgramTargetChunk(const Target_Flash_t *target,
+                                           uint32_t address,
+                                           const uint8_t *data,
+                                           uint32_t size_bytes)
+{
+    switch ((Target_FlashProgramMode_t)target->program_mode)
+    {
+        case TARGET_FLASH_PROGRAM_STANDARD:
+            return target->ops->program(target->context, address, data, size_bytes);
+        case TARGET_FLASH_PROGRAM_FAST:
+            return target->ops->program_fast(target->context, address, data, size_bytes);
+        case TARGET_FLASH_PROGRAM_BURST:
+            return target->ops->program_burst(target->context, address, data, size_bytes);
+        default:
+            return SWD_STATUS_INVALID_PARAM;
+    }
 }
 
 static SWD_Status_t ReadImageChunk(const Target_PackageReader_t *reader,
@@ -153,7 +179,11 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
     if ((target->max_program_bytes != 0U) &&
         (chunk_limit > target->max_program_bytes))
         chunk_limit = target->max_program_bytes;
-    chunk_limit -= chunk_limit % program_unit;
+    if (chunk_limit >= program_unit)
+        chunk_limit -= chunk_limit % program_unit;
+    else if (((target->program_flags & TARGET_FLASH_FLAG_SUPPORTS_PARTIAL_WRITE) == 0U) ||
+             (program_size > workspace_size_bytes))
+        chunk_limit = 0U;
     if (chunk_limit == 0U)
     {
         SetReport(program_report, SWD_PROGRAM_PHASE_CRC_SCAN, 0U,
@@ -279,8 +309,8 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
                               valid_bytes);
         }
 
-        status = ops->program(target->context, target->flash_start + offset,
-                              (const uint8_t *)workspace, chunk_bytes);
+        status = ProgramTargetChunk(target, target->flash_start + offset,
+                                    (const uint8_t *)workspace, chunk_bytes);
         if (status != SWD_STATUS_OK)
         {
             (void)ops->lock(target->context);
