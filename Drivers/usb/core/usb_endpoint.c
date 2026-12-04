@@ -112,7 +112,13 @@ USB_Status_t USB_Endpoint_Close(USB_Device_t *device,
         return USB_STATUS_INVALID_PARAM;
     }
 
-    /* A closed endpoint must not retain an active transfer. */
+    /*
+     * Enter closing state before cancellation. If cancellation fails, the
+     * endpoint and its transfer buffers remain owned by the HAL, so reject
+     * new operations while preserving the endpoint record for a safe retry.
+     */
+    endpoint->closing = 1U;
+
     USB_Status_t status = device->config.hal->transfer_cancel(
         device->config.hal_context, endpoint_address);
     if (status != USB_STATUS_OK)
@@ -120,13 +126,7 @@ USB_Status_t USB_Endpoint_Close(USB_Device_t *device,
         return status;
     }
 
-    /*
-     * Cancellation succeeded, so this endpoint is quiescent. Keep it
-     * registered but block new operations until the hardware close succeeds;
-     * a failed close can then be retried without reopening transfer access.
-     */
-    endpoint->closing = 1U;
-
+    /* Cancellation succeeded; the hardware endpoint can now be released. */
     status = device->config.hal->endpoint_close(
         device->config.hal_context, endpoint_address);
 
