@@ -64,6 +64,7 @@ static USB_Status_t USB_Control_IsConfigurationSupported(
 {
     uint8_t index;
     uint8_t found = 0U;
+    uint8_t seen_values[USB_DEVICE_MAX_CONFIGURATIONS] = {0U};
 
     if (configuration == 0U)
     {
@@ -110,12 +111,24 @@ static USB_Status_t USB_Control_IsConfigurationSupported(
             return USB_STATUS_ERROR;
         }
 
+        /*
+         * bConfigurationValue must be unique across the complete descriptor
+         * set, not merely unique for the value requested by the host.
+         */
+        {
+            uint8_t previous;
+            for (previous = 0U; previous < index; previous++)
+            {
+                if (seen_values[previous] == value)
+                {
+                    return USB_STATUS_ERROR;
+                }
+            }
+        }
+        seen_values[index] = value;
+
         if (value == configuration)
         {
-            if (found != 0U)
-            {
-                return USB_STATUS_ERROR;
-            }
             found = 1U;
         }
     }
@@ -127,6 +140,7 @@ static USB_Status_t USB_Control_IsConfigurationSupported(
 static USB_Status_t USB_Control_CloseNonControlEndpoints(
     USB_Device_t *device)
 {
+    USB_Status_t result = USB_STATUS_OK;
     uint32_t i;
 
     for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
@@ -142,11 +156,12 @@ static USB_Status_t USB_Control_CloseNonControlEndpoints(
         address = device->endpoints[i].address;
         if (USB_Endpoint_Close(device, address) != USB_STATUS_OK)
         {
-            return USB_STATUS_ERROR;
+            /* Continue closing other endpoints; report failure after cleanup. */
+            result = USB_STATUS_ERROR;
         }
     }
 
-    return USB_STATUS_OK;
+    return result;
 }
 
 static void USB_Control_ClearPendingOut(USB_Device_t *device)
