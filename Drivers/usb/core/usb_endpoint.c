@@ -219,11 +219,6 @@ USB_Status_t USB_Endpoint_Stall(USB_Device_t *device,
         return USB_STATUS_BUSY;
     }
 
-    if (device->stop_pending != 0U)
-    {
-        return USB_STATUS_BUSY;
-    }
-
     USB_Endpoint_t *endpoint = USB_EP_Find(device, endpoint_address);
     if (endpoint == NULL)
     {
@@ -252,6 +247,11 @@ USB_Status_t USB_Endpoint_ClearStall(USB_Device_t *device,
     if ((device == NULL) || (device->initialized == 0U))
     {
         return USB_STATUS_NOT_INITIALIZED;
+    }
+
+    if (device->stop_pending != 0U)
+    {
+        return USB_STATUS_BUSY;
     }
 
     USB_Endpoint_t *endpoint = USB_EP_Find(device, endpoint_address);
