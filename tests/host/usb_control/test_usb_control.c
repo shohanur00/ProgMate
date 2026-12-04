@@ -1265,7 +1265,7 @@ static void TestSuspendResumeRestoresAddressedAndConfiguredStates(void)
     assert(device.state == USB_DEVICE_STATE_ADDRESSED);
 
     /* Configured state must also be restored, not downgraded to ADDRESSED. */
-    SendSetup(&device, 0x00U, 0x09U, 1U, 0U, 0U);
+    SendSetup(&device, 0x00U, 0x09U, 5U, 0U, 0U);
     SendInComplete(&device);
     assert(device.state == USB_DEVICE_STATE_CONFIGURED);
 
