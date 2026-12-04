@@ -135,6 +135,12 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
 
     if (event->type == USB_EVENT_BUS_RESET)
     {
+        status = USB_Control_OnEvent(device, event);
+        if (status != USB_STATUS_OK)
+        {
+            return status;
+        }
+
         device->state = USB_DEVICE_STATE_DEFAULT;
         device->speed = event->speed;
         device->address = 0U;
@@ -171,7 +177,8 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
 
     if ((event->type == USB_EVENT_SETUP) ||
         (event->type == USB_EVENT_DATA_IN) ||
-        (event->type == USB_EVENT_DATA_OUT))
+        (event->type == USB_EVENT_DATA_OUT) ||
+        (event->type == USB_EVENT_ERROR))
     {
         status = USB_Control_OnEvent(device, event);
         if (status != USB_STATUS_OK &&

@@ -54,13 +54,67 @@ static uint8_t USB_Control_IsValidEndpointAddress(uint8_t address)
     return ((address & 0x70U) == 0U) ? 1U : 0U;
 }
 
-static USB_Status_t USB_Control_Stall(USB_Device_t *device)
+static void USB_Control_ClearPendingOut(USB_Device_t *device)
 {
-    (void)USB_Endpoint_Stall(device, USB_EP0_OUT);
-    (void)USB_Endpoint_Stall(device, USB_EP0_IN);
-    device->control_stage = USB_CONTROL_STAGE_IDLE;
+    if (device->control_out_buffer != NULL)
+    {
+        if (device->config.control_out_cancel != NULL)
+        {
+            device->config.control_out_cancel(
+                device->config.control_out_context,
+                &device->control_setup);
+        }
+    }
+
     device->control_out_buffer = NULL;
     device->control_out_capacity = 0U;
+}
+
+static USB_Status_t USB_Control_CancelEndpoint(USB_Device_t *device,
+                                               uint8_t endpoint_address)
+{
+    if (device->config.hal->transfer_cancel == NULL)
+    {
+        return USB_STATUS_OK;
+    }
+
+    return device->config.hal->transfer_cancel(
+        device->config.hal_context, endpoint_address);
+}
+
+static USB_Status_t USB_Control_Abort(USB_Device_t *device,
+                                      uint8_t stall_endpoints)
+{
+    USB_Status_t out_status;
+    USB_Status_t in_status;
+
+    USB_Control_ClearPendingOut(device);
+    out_status = USB_Control_CancelEndpoint(device, USB_EP0_OUT);
+    in_status = USB_Control_CancelEndpoint(device, USB_EP0_IN);
+
+    device->control_stage = USB_CONTROL_STAGE_IDLE;
+    device->control_transfer_length = 0U;
+    device->control_zlp_pending = 0U;
+    device->control_pending_address = 0U;
+    device->control_pending_configuration = 0U;
+
+    if (stall_endpoints != 0U)
+    {
+        (void)USB_Endpoint_Stall(device, USB_EP0_OUT);
+        (void)USB_Endpoint_Stall(device, USB_EP0_IN);
+    }
+
+    if ((out_status != USB_STATUS_OK) || (in_status != USB_STATUS_OK))
+    {
+        return USB_STATUS_ERROR;
+    }
+
+    return USB_STATUS_OK;
+}
+
+static USB_Status_t USB_Control_Stall(USB_Device_t *device)
+{
+    (void)USB_Control_Abort(device, 1U);
     return USB_STATUS_UNSUPPORTED;
 }
 
@@ -337,15 +391,21 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
 
     if (event->type == USB_EVENT_SETUP)
     {
+        /*
+         * A new SETUP supersedes any previous control transfer. Cancel both
+         * directions before reusing EP0 buffers or accepting a new request.
+         */
+        if (USB_Control_Abort(device, 0U) != USB_STATUS_OK)
+        {
+            return USB_Control_Stall(device);
+        }
+
         (void)USB_Endpoint_ClearStall(device, USB_EP0_OUT);
         (void)USB_Endpoint_ClearStall(device, USB_EP0_IN);
         device->control_setup = event->setup;
         device->control_stage = USB_CONTROL_STAGE_IDLE;
         device->control_transfer_length = 0U;
         device->control_zlp_pending = 0U;
-        device->control_out_buffer = NULL;
-        device->control_out_capacity = 0U;
-
         if ((event->setup.bmRequestType & USB_REQ_TYPE_MASK) ==
             USB_REQ_TYPE_STANDARD)
         {
@@ -518,8 +578,23 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
         return USB_Control_Stall(device);
     }
 
-    if (event->type == USB_EVENT_BUS_RESET)
+    if ((event->type == USB_EVENT_BUS_RESET) ||
+        (event->type == USB_EVENT_ERROR))
     {
+        USB_Status_t abort_status =
+            USB_Control_Abort(device, (event->type == USB_EVENT_ERROR) ? 1U : 0U);
+
+        if (event->type == USB_EVENT_ERROR)
+        {
+            return (event->error == USB_STATUS_OK)
+                ? USB_STATUS_ERROR : event->error;
+        }
+
+        if (abort_status != USB_STATUS_OK)
+        {
+            return abort_status;
+        }
+
         device->control_stage = USB_CONTROL_STAGE_IDLE;
         device->control_pending_address = 0U;
         device->control_pending_configuration = 0U;

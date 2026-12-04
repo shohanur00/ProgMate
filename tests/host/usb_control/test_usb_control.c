@@ -28,6 +28,8 @@ typedef struct
     uint8_t out_data[64];
     uint8_t out_complete_count;
     uint16_t out_complete_length;
+    uint8_t cancel_count;
+    uint8_t out_cancel_count;
 } MockUsb_t;
 
 static const uint8_t g_large_descriptor_128[128] = {0x80U};
@@ -198,6 +200,23 @@ static USB_Status_t Mock_ControlOutComplete(
     return USB_STATUS_OK;
 }
 
+
+static USB_Status_t Mock_TransferCancel(void *context, uint8_t endpoint)
+{
+    MockUsb_t *mock = (MockUsb_t *)context;
+    (void)endpoint;
+    mock->cancel_count++;
+    return USB_STATUS_OK;
+}
+
+static void Mock_ControlOutCancel(
+    void *context, const USB_SetupPacket_t *setup)
+{
+    MockUsb_t *mock = (MockUsb_t *)context;
+    (void)setup;
+    mock->out_cancel_count++;
+}
+
 static const USB_HAL_Driver_t g_mock_hal =
 {
     Mock_Init,
@@ -210,7 +229,8 @@ static const USB_HAL_Driver_t g_mock_hal =
     Mock_Transfer,
     Mock_Stall,
     Mock_ClearStall,
-    Mock_Irq
+    Mock_Irq,
+    Mock_TransferCancel
 };
 
 static void SendSetup(USB_Device_t *device, uint8_t request_type,
@@ -481,6 +501,86 @@ static void TestControlOutRejectsOversizedCompletion(void)
     assert(mock.stall_count >= 2U);
 }
 
+
+static void TestNewSetupCancelsPendingOutTransfer(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.control_out_prepare = Mock_ControlOutPrepare;
+    config.control_out_complete = Mock_ControlOutComplete;
+    config.control_out_context = &mock;
+    config.control_out_cancel = Mock_ControlOutCancel;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+
+    SendSetup(&device, 0x40U, 0x60U, 0U, 0U, 8U);
+    assert(device.control_out_buffer == mock.out_data);
+
+    SendSetup(&device, 0x80U, 0x06U, 0x0100U, 0U, 18U);
+    assert(mock.out_cancel_count == 1U);
+    assert(mock.cancel_count >= 4U); /* two endpoints on reset + new SETUP */
+    assert(device.control_out_buffer == NULL);
+    assert(device.control_stage == 1U); /* DATA_IN for descriptor */
+    assert(mock.last_endpoint == 0x80U);
+}
+
+static void TestBusResetCancelsPendingOutTransfer(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.control_out_prepare = Mock_ControlOutPrepare;
+    config.control_out_complete = Mock_ControlOutComplete;
+    config.control_out_context = &mock;
+    config.control_out_cancel = Mock_ControlOutCancel;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    SendSetup(&device, 0x40U, 0x61U, 0U, 0U, 8U);
+    SendBusReset(&device);
+
+    assert(mock.out_cancel_count == 1U);
+    assert(device.control_out_buffer == NULL);
+    assert(device.control_stage == 0U);
+    assert(device.state == USB_DEVICE_STATE_DEFAULT);
+}
+
+static void TestControlErrorAbortsAndStalls(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.control_out_prepare = Mock_ControlOutPrepare;
+    config.control_out_complete = Mock_ControlOutComplete;
+    config.control_out_context = &mock;
+    config.control_out_cancel = Mock_ControlOutCancel;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    SendSetup(&device, 0x40U, 0x62U, 0U, 0U, 8U);
+
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_ERROR;
+    event.error = USB_STATUS_TIMEOUT;
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_TIMEOUT);
+    assert(mock.out_cancel_count == 1U);
+    assert(device.control_out_buffer == NULL);
+    assert(device.control_stage == 0U);
+    assert(mock.last_stalled_endpoint == 0x80U);
+}
+
 static void TestBusResetClearsDeviceAndEndpointState(void)
 {
     MockUsb_t mock = {0};
@@ -584,6 +684,9 @@ int main(void)
     TestControlInNoZlpForNonAlignedOrHostLimitedResponse();
     TestControlOutDataStage();
     TestControlOutRejectsOversizedCompletion();
+    TestNewSetupCancelsPendingOutTransfer();
+    TestBusResetCancelsPendingOutTransfer();
+    TestControlErrorAbortsAndStalls();
     TestBusResetClearsDeviceAndEndpointState();
     TestIndependentDeviceInstances();
     TestEp0OpenFailureIsReportedAndRolledBack();

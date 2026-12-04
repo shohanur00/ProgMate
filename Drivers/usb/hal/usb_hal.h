@@ -58,6 +58,14 @@ typedef struct
      */
     void (*irq_handler)(void *context);
 
+    /*
+     * Optional cancellation hook. When implemented, it must stop any
+     * in-flight transfer for the endpoint and suppress its later completion
+     * event. The core uses it to abort superseded EP0 transactions.
+     */
+    USB_Status_t (*transfer_cancel)(void *context,
+                                    uint8_t endpoint_address);
+
 } USB_HAL_Driver_t;
 
 #ifdef __cplusplus

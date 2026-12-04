@@ -39,6 +39,10 @@ typedef USB_Status_t (*USB_ControlOutComplete_t)(
     void *context, const USB_SetupPacket_t *setup,
     const uint8_t *data, uint16_t length);
 
+/* Optional notification when a prepared OUT data stage is abandoned. */
+typedef void (*USB_ControlOutCancel_t)(
+    void *context, const USB_SetupPacket_t *setup);
+
 typedef USB_Status_t (*USB_SetConfiguration_t)(
     void *context, uint8_t configuration);
 
@@ -57,6 +61,7 @@ typedef struct
     USB_ControlOutPrepare_t control_out_prepare;
     USB_ControlOutComplete_t control_out_complete;
     void *control_out_context;
+    USB_ControlOutCancel_t control_out_cancel;
     USB_SetConfiguration_t set_configuration;
     void *configuration_context;
 
