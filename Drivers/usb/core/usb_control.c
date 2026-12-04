@@ -83,9 +83,18 @@ static USB_Status_t USB_Control_Abort(USB_Device_t *device,
     USB_Status_t out_status;
     USB_Status_t in_status;
 
-    USB_Control_ClearPendingOut(device);
+    /*
+     * Stop the hardware OUT transfer before releasing its application-owned
+     * buffer. The cancellation callback may make that buffer available for
+     * reuse, so it must never run while the controller can still write to it.
+     */
     out_status = USB_Control_CancelEndpoint(device, USB_EP0_OUT);
     in_status = USB_Control_CancelEndpoint(device, USB_EP0_IN);
+
+    if (out_status == USB_STATUS_OK)
+    {
+        USB_Control_ClearPendingOut(device);
+    }
 
     device->control_stage = USB_CONTROL_STAGE_IDLE;
     device->control_transfer_length = 0U;
@@ -181,9 +190,10 @@ static USB_Status_t USB_Control_GetStatus(USB_Device_t *device)
         uint8_t ep = (uint8_t)device->control_setup.wIndex;
         uint32_t i;
 
-        if ((USB_Control_IsConfigured(device) == 0U) ||
-            ((device->control_setup.wIndex & 0xFF00U) != 0U) ||
-            (USB_Control_IsValidEndpointAddress(ep) == 0U))
+        if (((device->control_setup.wIndex & 0xFF00U) != 0U) ||
+            (USB_Control_IsValidEndpointAddress(ep) == 0U) ||
+            (((ep & 0x0FU) != 0U) &&
+             (USB_Control_IsConfigured(device) == 0U)))
         {
             return USB_Control_Stall(device);
         }
