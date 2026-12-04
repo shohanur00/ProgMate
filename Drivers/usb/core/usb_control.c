@@ -546,6 +546,31 @@ static USB_Status_t USB_Control_HandleStandard(USB_Device_t *device)
     }
 }
 
+static USB_Status_t USB_Control_RetryPendingEp0Close(USB_Device_t *device)
+{
+    uint32_t i;
+
+    for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
+    {
+        USB_Endpoint_t *endpoint = &device->endpoints[i];
+
+        if ((endpoint->is_open != 0U) &&
+            (endpoint->closing != 0U) &&
+            ((endpoint->address == USB_EP0_OUT) ||
+             (endpoint->address == USB_EP0_IN)))
+        {
+            USB_Status_t status =
+                USB_Endpoint_Close(device, endpoint->address);
+            if (status != USB_STATUS_OK)
+            {
+                return status;
+            }
+        }
+    }
+
+    return USB_STATUS_OK;
+}
+
 USB_Status_t USB_Control_Init(USB_Device_t *device)
 {
     USB_Status_t status;
@@ -553,6 +578,17 @@ USB_Status_t USB_Control_Init(USB_Device_t *device)
     if ((device == NULL) || (device->initialized == 0U))
     {
         return USB_STATUS_INVALID_PARAM;
+    }
+
+    /*
+     * A previous EP0 pair setup may have failed while rolling back the first
+     * endpoint. Retry that close before attempting to register the EP0 pair
+     * again; otherwise the retained closing endpoint blocks the next open.
+     */
+    status = USB_Control_RetryPendingEp0Close(device);
+    if (status != USB_STATUS_OK)
+    {
+        return status;
     }
 
     device->control_stage = USB_CONTROL_STAGE_IDLE;
@@ -577,8 +613,9 @@ USB_Status_t USB_Control_Init(USB_Device_t *device)
                                USB_EP0_MAX_PACKET_SIZE, 0U);
     if (status != USB_STATUS_OK)
     {
-        (void)USB_Endpoint_Close(device, USB_EP0_OUT);
-        return status;
+        USB_Status_t cleanup_status =
+            USB_Endpoint_Close(device, USB_EP0_OUT);
+        return (cleanup_status == USB_STATUS_OK) ? status : cleanup_status;
     }
 
     return USB_STATUS_OK;
