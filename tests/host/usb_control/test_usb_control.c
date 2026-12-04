@@ -1895,8 +1895,43 @@ static void TestEp0OpenFailureRollbackCanBeRetried(void)
     assert(mock.close_count == 2U);
 }
 
+static USB_Status_t Mock_ControlInPrepare(
+    void *context, const USB_SetupPacket_t *setup,
+    const uint8_t **buffer, uint16_t *length)
+{
+    static const uint8_t response[7]={0x00U,0xC2U,0x01U,0x00U,0U,0U,8U};
+    (void)context;
+    if ((setup->bmRequestType!=0xA1U) || (setup->bRequest!=0x21U))
+        return USB_STATUS_UNSUPPORTED;
+    *buffer=response;
+    *length=(uint16_t)sizeof(response);
+    return USB_STATUS_OK;
+}
+
+static void TestClassControlInDataStage(void)
+{
+    MockUsb_t mock={0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config={0};
+    config.hal=&g_mock_hal;
+    config.hal_context=&mock;
+    config.control_in_prepare=Mock_ControlInPrepare;
+
+    assert(USB_Device_Init(&device,&config)==USB_STATUS_OK);
+    SendBusReset(&device);
+    SendSetup(&device,0xA1U,0x21U,0U,0U,7U);
+    assert(mock.last_endpoint==0x80U);
+    assert(mock.last_length==7U);
+    assert(mock.last_buffer!=NULL);
+    assert(mock.last_buffer[0]==0x00U && mock.last_buffer[1]==0xC2U);
+    assert(mock.last_buffer[2]==0x01U && mock.last_buffer[6]==8U);
+    SendInComplete(&device);
+    assert(device.control_stage==0U);
+}
+
 int main(void)
 {
+    TestClassControlInDataStage();
     TestSetAddressAndConfiguration();
     TestConfigurationRollbackFailureCanBeRetried();
     TestConfigurationCommitSurvivesEndpointCloseFailure();
