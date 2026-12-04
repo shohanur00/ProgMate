@@ -1199,6 +1199,7 @@ static void TestClassEventFailureIsNotHiddenByUnsupportedControlRequest(void)
     USB_Device_t device;
     USB_DeviceConfig_t config = {0};
     USB_Event_t event = {0};
+    uint8_t class_events_before;
 
     config.hal = &g_mock_hal;
     config.hal_context = &mock;
@@ -1207,6 +1208,7 @@ static void TestClassEventFailureIsNotHiddenByUnsupportedControlRequest(void)
 
     assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
     SendBusReset(&device);
+    class_events_before = mock.class_event_count;
 
     /*
      * An unsupported standard request is stalled by the control layer.
@@ -1218,7 +1220,7 @@ static void TestClassEventFailureIsNotHiddenByUnsupportedControlRequest(void)
     event.setup.bRequest = 0x7FU; /* Unsupported standard request. */
     mock.class_event_status = USB_STATUS_ERROR;
     assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
-    assert(mock.class_event_count == 1U);
+    assert(mock.class_event_count == (uint8_t)(class_events_before + 1U));
 
     /*
      * When the class callback succeeds, preserve UNSUPPORTED so the caller
@@ -1226,7 +1228,7 @@ static void TestClassEventFailureIsNotHiddenByUnsupportedControlRequest(void)
      */
     mock.class_event_status = USB_STATUS_OK;
     assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_UNSUPPORTED);
-    assert(mock.class_event_count == 2U);
+    assert(mock.class_event_count == (uint8_t)(class_events_before + 2U));
 }
 
 static void TestEndpointTransferRespectsHaltAndSuspend(void)
