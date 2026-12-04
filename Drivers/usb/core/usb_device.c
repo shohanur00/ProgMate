@@ -148,8 +148,10 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
             break;
 
         case USB_EVENT_SUSPEND:
-            if (device->state != USB_DEVICE_STATE_DETACHED)
+            if ((device->state != USB_DEVICE_STATE_DETACHED) &&
+                (device->state != USB_DEVICE_STATE_SUSPENDED))
             {
+                device->state_before_suspend = device->state;
                 device->state = USB_DEVICE_STATE_SUSPENDED;
             }
             break;
@@ -157,7 +159,7 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
         case USB_EVENT_RESUME:
             if (device->state == USB_DEVICE_STATE_SUSPENDED)
             {
-                device->state = USB_DEVICE_STATE_DEFAULT;
+                device->state = device->state_before_suspend;
             }
             break;
 

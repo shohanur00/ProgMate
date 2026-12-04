@@ -29,6 +29,7 @@ typedef struct
 {
     USB_DeviceConfig_t config;
     USB_DeviceState_t state;
+    USB_DeviceState_t state_before_suspend;
     USB_Speed_t speed;
     uint8_t initialized;
     uint8_t started;
