@@ -125,6 +125,19 @@ uint16_t CRC16_USB(
 #define CRC32_IEEE_INITIAL          (0xFFFFFFFFUL)
 #define CRC32_IEEE_XOR_OUT          (0xFFFFFFFFUL)
 
+typedef struct
+{
+    uint32_t state;
+} CRC32_IEEE_Context_t;
+
+/* Incremental CRC-32/IEEE. Init -> Update (zero or more times) -> Final. */
+void CRC32_IEEE_Init(CRC32_IEEE_Context_t *context);
+void CRC32_IEEE_Update(CRC32_IEEE_Context_t *context,
+                       const uint8_t *data,
+                       uint32_t length);
+uint32_t CRC32_IEEE_Final(const CRC32_IEEE_Context_t *context);
+
+/* One-shot convenience wrapper; preserves NULL-input behavior (returns 0). */
 uint32_t CRC32_IEEE(
     const uint8_t *data,
     uint32_t        length

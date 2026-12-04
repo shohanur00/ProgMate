@@ -11,7 +11,6 @@
 #include "swd_types.h"
 #include "physical_layer/swd_phy.h"
 #include "protocol/swd_protocol.h"
-#include "mem/swd_mem.h"
 
 
 
@@ -43,15 +42,6 @@
 
 
 /* --------------------------------------------------------------------------
- * Cortex-M system reset definitions
- * -------------------------------------------------------------------------- */
-
-#define SWD_SCB_AIRCR_ADDR               0xE000ED0CU
-#define SWD_SCB_AIRCR_VECTKEY            0x05FA0000UL
-#define SWD_SCB_AIRCR_SYSRESETREQ        (1UL << 2U)
-
-
-/* --------------------------------------------------------------------------
  * Private
  * -------------------------------------------------------------------------- */
 
@@ -74,7 +64,11 @@ static SWD_Status_t SWD_TransferOnce(bool ap, bool read,
     rx.data_parity = 0U;
 
     /* Protocol: build the packet. */
-    (void)SWD_Protocol_BuildPacket(ap, read, addr, write_value, &tx);
+    SWD_Status_t build_status = SWD_Protocol_BuildPacket(ap, read, addr, write_value, &tx);
+    if (build_status != SWD_STATUS_OK)
+    {
+        return build_status;
+    }
 
     /* PHY: send the request, then the target takes the line. */
     SWD_PHY_WriteBits(SWD_Protocol_PackRequest(&tx.request),
@@ -113,7 +107,7 @@ static SWD_Status_t SWD_TransferOnce(bool ap, bool read,
 
 SWD_Status_t SWD_Init(void)
 {
-    return SWD_PHY_Init() ? SWD_STATUS_OK : SWD_STATUS_PARAM;
+    return SWD_PHY_Init() ? SWD_STATUS_OK : SWD_STATUS_HW_ERROR;
 }
 
 
@@ -138,7 +132,7 @@ SWD_Status_t SWD_Transfer(bool ap, bool read, uint8_t addr, uint32_t *data)
 
     if (data == NULL)
     {
-        return SWD_STATUS_PARAM;
+        return SWD_STATUS_INVALID_PARAM;
     }
 
     for (;;)
@@ -250,34 +244,10 @@ SWD_Status_t SWD_TargetHardwareReset(void)
 }
 
 
-SWD_Status_t SWD_RequestSystemReset(void)
-{
-    uint32_t reset_value;
-
-    reset_value = SWD_SCB_AIRCR_VECTKEY |
-                  SWD_SCB_AIRCR_SYSRESETREQ;
-
-    return SWD_Mem_Write32(SWD_SCB_AIRCR_ADDR,
-                           reset_value);
-}
-
-
 
 SWD_Status_t SWD_LineReset(void)
 {
-    SWD_Status_t status;
+    SWD_PHY_LineReset();
 
-    // SWD_SetDataOutput();
-
-    // SWD_WriteClockCycles(1U, 56U);
-
-    // SWD_WriteBits(0xE79EU, 16U);
-
-    // SWD_WriteClockCycles(1U, 56U);
-
-    // SWD_SetDataInput();
-
-    status = SWD_ReadDPIDCODE(NULL); /* Adapt to your API */
-
-    return status;
+    return SWD_STATUS_OK;
 }

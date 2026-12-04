@@ -41,9 +41,6 @@ static const char *SWD_TestStatusName(SWD_Status_t status)
         case SWD_STATUS_HW_ERROR:
             return "HW_ERROR";
 
-        case SWD_STATUS_INVALID_PARAM:
-            return "INVALID_PARAM";
-
         default:
             return "UNKNOWN";
     }
@@ -906,10 +903,10 @@ void SWD_TestFlashProgram(void)
      * ------------------------------------------------------------------ */
 
     LOG_INFO(LOG_MODULE_SWD,
-             "SWD: Programming started (%lu bytes)",
+             "SWD: Programming started (%d bytes)",
              (unsigned long)total_bytes);
 
-    for (uint32_t i = 0U; i < 4U; i++)
+    for (uint32_t i = 0U; i < 4U; i++) 
     {
         uint32_t address = G0_PROGRAM_TEST_ADDR + (i * 8UL);
 

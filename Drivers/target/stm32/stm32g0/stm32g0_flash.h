@@ -1,9 +1,9 @@
-#ifndef SWD_FLASH_H
-#define SWD_FLASH_H
+#ifndef STM32G0_FLASH_H
+#define STM32G0_FLASH_H
 
 /**
- * @file    swd_flash.h
- * @brief   STM32G0 Flash driver over SWD MEM-AP.
+ * @file    stm32g0_flash.h
+ * @brief   STM32G0 Flash controller driver over SWD MEM-AP.
  *
  * Runs on the programmer and controls the Flash controller of the target
  * (base 0x40022000) through MEM-AP reads and writes. It does not touch any
@@ -16,16 +16,19 @@
  *   4. The target core is halted.
  *
  * Typical programming sequence:
- *   SWD_Flash_Unlock();
- *   SWD_Flash_MassErase();
- *   SWD_Flash_Program(...);      (one or more calls)
- *   SWD_Flash_Lock();
- *   SWD_Flash_Verify(...);
+ *   STM32G0_Flash_Unlock();
+ *   STM32G0_Flash_MassErase();
+ *   STM32G0_Flash_Program(&context, ...); (one or more calls)
+ *   STM32G0_Flash_Lock();
+ *   STM32G0_Flash_Verify(&context, ...);
  *
- * Target limits (temporary):
- *   - STM32G030F6, Flash 0x08000000 .. 0x08007FFF (32 KB), hardcoded in
- *     swd_flash.c until a target abstraction layer exists.
- *   - Any address range outside this Flash is rejected with
+ * Target limits:
+ *   - Runtime Flash capacity is stored in STM32G0_FlashContext_t, not in
+ *     module-global state. Each target instance must own its context.
+ *   - STM32G0_Flash_SetSize() requires a selected device context containing
+ *     non-zero max_flash_bytes, page_size_bytes, and a known bank layout.
+ *     It accepts only non-zero page-size multiples within max_flash_bytes.
+ *   - Any address range outside the active Flash size is rejected with
  *     SWD_STATUS_INVALID_PARAM before anything is written.
  *
  * Common status codes (see swd_types.h for the complete list):
@@ -38,7 +41,43 @@
  */
 
 #include <stdint.h>
-#include "../swd_types.h"
+#include "../../../swd/swd_types.h"
+
+
+/* --------------------------------------------------------------------------
+ * Runtime geometry
+ * -------------------------------------------------------------------------- */
+typedef enum
+{
+    STM32G0_BANK_LAYOUT_UNKNOWN = 0,
+    STM32G0_BANK_LAYOUT_SINGLE,
+    STM32G0_BANK_LAYOUT_DUAL
+} STM32G0_BankLayout_t;
+
+typedef struct
+{
+    /* Runtime capacity detected from the target's Flash-size register. */
+    uint32_t flash_size_bytes;
+
+    /* Limits and geometry copied from the selected immutable device entry. */
+    uint32_t max_flash_bytes;
+    uint32_t sram_size_bytes;
+    uint32_t page_size_bytes;
+    STM32G0_BankLayout_t bank_layout;
+} STM32G0_FlashContext_t;
+
+
+/**
+ * @brief Set the detected Flash capacity for this target instance.
+ * @param context Target-owned runtime context.
+ * @param bytes Flash capacity in bytes; must be a non-zero multiple of the
+ *              selected context page_size_bytes and not greater than
+ *              context->max_flash_bytes. Device limits must be populated first.
+ * @retval SWD_STATUS_OK            size accepted
+ * @retval SWD_STATUS_INVALID_PARAM missing device limits or unsupported size;
+ *                                  previous Flash capacity is retained
+ */
+SWD_Status_t STM32G0_Flash_SetSize(STM32G0_FlashContext_t *context, uint32_t bytes);
 
 
 /* --------------------------------------------------------------------------
@@ -55,7 +94,7 @@
  * @retval SWD_STATUS_OK        unlocked (or already unlocked)
  * @retval SWD_STATUS_HW_ERROR  the LOCK bit is still set after the key sequence
  */
-SWD_Status_t SWD_Flash_Unlock(void);
+SWD_Status_t STM32G0_Flash_Unlock(void);
 
 /**
  * @brief  Lock the Flash controller again (sets the LOCK bit).
@@ -63,7 +102,7 @@ SWD_Status_t SWD_Flash_Unlock(void);
  * Call this after programming, also on the error path, so the target Flash is
  * not left writable.
  */
-SWD_Status_t SWD_Flash_Lock(void);
+SWD_Status_t STM32G0_Flash_Lock(void);
 
 
 /* --------------------------------------------------------------------------
@@ -81,7 +120,20 @@ SWD_Status_t SWD_Flash_Lock(void);
  * @retval SWD_STATUS_WAIT     controller was already busy
  * @retval SWD_STATUS_TIMEOUT  controller did not become idle in time
  */
-SWD_Status_t SWD_Flash_MassErase(void);
+SWD_Status_t STM32G0_Flash_MassErase(void);
+
+/**
+ * @brief Erase a page-aligned range using the selected target's runtime geometry.
+ *
+ * This implementation currently accepts single-bank targets only. Dual-bank
+ * layouts are rejected until bank-relative PNB/BKER handling is implemented.
+ *
+ * @param context Target-owned runtime geometry and detected Flash capacity.
+ * @param address First Flash address; offset from Flash base must be page aligned.
+ * @param size Number of bytes; must be a non-zero page-size multiple.
+ */
+SWD_Status_t STM32G0_Flash_EraseRange(const STM32G0_FlashContext_t *context,
+                                      uint32_t address, uint32_t size);
 
 
 /* --------------------------------------------------------------------------
@@ -93,7 +145,7 @@ SWD_Status_t SWD_Flash_MassErase(void);
  *
  * The Flash is programmed in aligned 64-bit double-words. A double-word whose
  * two words are both 0xFFFFFFFF is skipped, because erased Flash already reads
- * as 0xFF. Use SWD_Flash_Verify() afterwards to confirm the result.
+ * as 0xFF. Use STM32G0_Flash_Verify() afterwards to confirm the result.
  *
  * @param address  start address in Flash, must be 8-byte aligned
  * @param data     words to program (little-endian, as read by the target)
@@ -109,7 +161,8 @@ SWD_Status_t SWD_Flash_MassErase(void);
  * @retval SWD_STATUS_WAIT          controller was already busy
  * @retval SWD_STATUS_TIMEOUT       controller did not become idle in time
  */
-SWD_Status_t SWD_Flash_Program(uint32_t address, const uint32_t *data, uint32_t words);
+SWD_Status_t STM32G0_Flash_Program(const STM32G0_FlashContext_t *context,
+                                   uint32_t address, const uint32_t *data, uint32_t words);
 
 
 /* --------------------------------------------------------------------------
@@ -133,8 +186,9 @@ SWD_Status_t SWD_Flash_Program(uint32_t address, const uint32_t *data, uint32_t 
  * @retval SWD_STATUS_INVALID_PARAM NULL pointer or range outside Flash
  * @retval other                    SWD transfer error while reading
  */
-SWD_Status_t SWD_Flash_Verify(uint32_t address, const uint32_t *data,
-                              uint32_t words, uint32_t *mismatches);
+SWD_Status_t STM32G0_Flash_Verify(const STM32G0_FlashContext_t *context,
+                                  uint32_t address, const uint32_t *data,
+                                  uint32_t words, uint32_t *mismatches);
 
 /**
  * @brief  Count the words that are not erased.
@@ -149,6 +203,7 @@ SWD_Status_t SWD_Flash_Verify(uint32_t address, const uint32_t *data,
  * @retval SWD_STATUS_INVALID_PARAM NULL pointer or range outside Flash
  * @retval other                    SWD transfer error while reading
  */
-SWD_Status_t SWD_Flash_BlankCheck(uint32_t address, uint32_t words, uint32_t *non_blank);
+SWD_Status_t STM32G0_Flash_BlankCheck(const STM32G0_FlashContext_t *context,
+                                      uint32_t address, uint32_t words, uint32_t *non_blank);
 
-#endif /* SWD_FLASH_H */
+#endif /* STM32G0_FLASH_H */

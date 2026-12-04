@@ -131,7 +131,7 @@ SWD_Status_t SWD_Mem_Read32(uint32_t address, uint32_t *value)
     uint32_t tar   = address;
     uint32_t dummy = 0U;
 
-    if (value == NULL)
+    if ((value == NULL) || ((address & 3UL) != 0U))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
@@ -155,6 +155,11 @@ SWD_Status_t SWD_Mem_Write32(uint32_t address, uint32_t value)
     uint32_t data  = value;
     uint32_t dummy = 0U;
 
+    if ((address & 3UL) != 0U)
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
     status = SWD_Transfer(true, false, AP_REG_TAR, &tar);
     if (status != SWD_STATUS_OK) { return status; }
 
@@ -176,7 +181,13 @@ SWD_Status_t SWD_Mem_ReadBlock(uint32_t address,
 {
     SWD_Status_t status;
 
-    if ((buffer == NULL) || ((address & 3UL) != 0U))
+    if (words == 0U)
+    {
+        return SWD_STATUS_OK;
+    }
+
+    if ((buffer == NULL) || ((address & 3UL) != 0U) ||
+        ((words - 1U) > ((UINT32_MAX - address) / 4UL)))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
@@ -204,14 +215,14 @@ SWD_Status_t SWD_Mem_WriteBlock(uint32_t address,
 {
     SWD_Status_t status;
 
-    if ((buffer == NULL) || ((address & 3UL) != 0U))
-    {
-        return SWD_STATUS_INVALID_PARAM;
-    }
-
     if (words == 0U)
     {
         return SWD_STATUS_OK;
+    }
+
+    if ((buffer == NULL) || ((address & 3UL) != 0U))
+    {
+        return SWD_STATUS_INVALID_PARAM;
     }
 
     /* The last word must still lie below the end of the 32-bit address space. */

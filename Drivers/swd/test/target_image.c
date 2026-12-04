@@ -1,6 +1,6 @@
 #include "target_image.h"
 
-/* Generated from flash.bin. Original binary data preserved as little-endian words. */
+/* Generated from flash.bin. Exact 32 KB image preserved as little-endian words. */
 const uint32_t g_target_image[G_TARGET_IMAGE_WORDS] =
 {
     0x20002000UL, 0x0800143DUL, 0x0800148DUL, 0x0800148DUL, 0x00000000UL, 0x00000000UL, 0x00000000UL, 0x00000000UL,
@@ -1027,4 +1027,54 @@ const uint32_t g_target_image[G_TARGET_IMAGE_WORDS] =
     0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL,
     0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL,
     0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL,
+};
+
+
+const Target_ImagePackage_t g_target_package =
+{
+    .metadata =
+    {
+        .magic = TARGET_PACKAGE_MAGIC,
+        .format_version = TARGET_PACKAGE_FORMAT_VERSION,
+        .header_size = TARGET_PACKAGE_HEADER_SIZE,
+        .package_size = TARGET_PACKAGE_HEADER_SIZE + G_TARGET_IMAGE_BYTES,
+        .header_crc32 = 0x2E40D25EUL,
+        .image_crc32 = 0x6409ED90UL,
+        .image_offset = TARGET_PACKAGE_HEADER_SIZE,
+        .image_size = G_TARGET_IMAGE_BYTES,
+        .target_vendor_id = TARGET_PACKAGE_VENDOR_STMICROELECTRONICS,
+        .target_family_id = TARGET_PACKAGE_FAMILY_STM32G0,
+        .target_id_kind = TARGET_PACKAGE_ID_NONE,
+        .protocol_id = TARGET_PACKAGE_PROTOCOL_SWD,
+        .algorithm_id = TARGET_PACKAGE_ALGORITHM_STM32G0,
+        .target_id_value = 0UL,
+        .target_id_mask = 0UL,
+        .dp_idcode = 0x0BC11477UL,
+        .dp_idcode_mask = 0xFFFFFFFFUL,
+        .cpuid = 0UL,
+        .cpuid_mask = 0UL,
+        .device_id = 0x0466U,
+        .device_id_mask = 0x0FFFU,
+        .revision_id = 0U,
+        .revision_id_mask = 0U,
+        .flash_start_address = 0x08000000UL,
+        .flash_size_bytes = 32UL * 1024UL,
+        .sram_start_address = 0x20000000UL,
+        .sram_size_bytes = 8UL * 1024UL,
+        .erase_unit_bytes = 2048UL,
+        .required_capabilities = TARGET_CAP_SWD | TARGET_CAP_PAGE_ERASE |
+                                TARGET_CAP_READ_MEMORY | TARGET_CAP_WRITE_MEMORY |
+                                TARGET_CAP_VERIFY,
+        .program_unit_bytes = 8U,
+        .package_flags = TARGET_PACKAGE_FLAG_VERIFY | TARGET_PACKAGE_FLAG_PAGE_ERASE |
+                         TARGET_PACKAGE_FLAG_RAW_BINARY,
+        .firmware_version_major = 1U,
+        .firmware_version_minor = 0U,
+        .firmware_version_patch = 0U,
+        .build_timestamp = 0UL,
+        .firmware_name = "STM32G030F6P6 Bootloader",
+        .target_name = "STM32G030F6P6",
+        .reserved = {0U}
+    },
+    .image = g_target_image
 };

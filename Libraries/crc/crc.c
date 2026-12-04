@@ -339,38 +339,67 @@ uint16_t CRC16_USB(
  * Reflected algorithm.
  * ========================================================================== */
 
-uint32_t CRC32_IEEE(
-    const uint8_t *data,
-    uint32_t        length
-)
+void CRC32_IEEE_Init(CRC32_IEEE_Context_t *context)
 {
-    uint32_t crc;
+    if (context == NULL)
+    {
+        return;
+    }
+
+    context->state = CRC32_IEEE_INITIAL;
+}
+
+void CRC32_IEEE_Update(CRC32_IEEE_Context_t *context,
+                       const uint8_t *data,
+                       uint32_t length)
+{
     uint32_t i;
     uint8_t bit;
+
+    if ((context == NULL) || (data == NULL))
+    {
+        return;
+    }
+
+    for (i = 0U; i < length; i++)
+    {
+        context->state ^= data[i];
+
+        for (bit = 0U; bit < 8U; bit++)
+        {
+            if ((context->state & 0x00000001UL) != 0U)
+            {
+                context->state = (context->state >> 1U) ^ 0xEDB88320UL;
+            }
+            else
+            {
+                context->state >>= 1U;
+            }
+        }
+    }
+}
+
+uint32_t CRC32_IEEE_Final(const CRC32_IEEE_Context_t *context)
+{
+    if (context == NULL)
+    {
+        return 0U;
+    }
+
+    return context->state ^ CRC32_IEEE_XOR_OUT;
+}
+
+uint32_t CRC32_IEEE(const uint8_t *data, uint32_t length)
+{
+    CRC32_IEEE_Context_t context;
 
     if (data == NULL)
     {
         return 0U;
     }
 
-    crc = CRC32_IEEE_INITIAL;
+    CRC32_IEEE_Init(&context);
+    CRC32_IEEE_Update(&context, data, length);
 
-    for (i = 0U; i < length; i++)
-    {
-        crc ^= data[i];
-
-        for (bit = 0U; bit < 8U; bit++)
-        {
-            if ((crc & 0x00000001UL) != 0U)
-            {
-                crc = (crc >> 1U) ^ 0xEDB88320UL;
-            }
-            else
-            {
-                crc >>= 1U;
-            }
-        }
-    }
-
-    return crc ^ CRC32_IEEE_XOR_OUT;
+    return CRC32_IEEE_Final(&context);
 }

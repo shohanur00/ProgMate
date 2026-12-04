@@ -22,11 +22,12 @@
  *     CRITICAL
  *
  * Supported formatting:
- *     %d  Signed decimal integer
- *     %u  Unsigned decimal integer
- *     %x  Hexadecimal integer
- *     %X  Hexadecimal integer
- *     %b  Binary integer
+ *     %d       Signed decimal integer
+ *     %u / %lu  Unsigned decimal / unsigned long
+ *     %x / %X   Hexadecimal integer
+ *     %08lX     Zero-padded hexadecimal unsigned long
+ *     %b       Binary integer
+ *     Width and zero-padding are supported for %u, %lu, %x and %X.
  *     %c  Character
  *     %s  String
  *     %%  Literal '%' character
@@ -244,11 +245,12 @@ void LOG_Disable(void);
  *
  * Supported format specifiers:
  *
- *     %d  Signed decimal integer
- *     %u  Unsigned decimal integer
- *     %x  Hexadecimal integer
- *     %X  Hexadecimal integer
- *     %b  Binary integer
+ *     %d       Signed decimal integer
+ *     %u / %lu  Unsigned decimal / unsigned long
+ *     %x / %X   Hexadecimal integer
+ *     %08lX     Zero-padded hexadecimal unsigned long
+ *     %b       Binary integer
+ *     Width and zero-padding are supported for %u, %lu, %x and %X.
  *     %c  Character
  *     %s  String
  *     %%  Literal '%' character

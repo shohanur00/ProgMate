@@ -6,6 +6,13 @@ extern "C" {
 #endif
 
 /*
+ * DESTRUCTIVE: tests STM32G0 single-page erase using the first two 2 KB pages.
+ * Erases both pages, programs test patterns, erases page 0 only, then checks
+ * page 0 is blank and page 1 remains unchanged. Leaves target halted.
+ */
+void SWD_FlashTestPageErase(void);
+
+/*
  * Non-destructive: parameter/range checks, locked-state rejection,
  * unlock/lock. Never changes the target Flash. Safe to call repeatedly.
  */
@@ -24,6 +31,9 @@ void SWD_FlashTestAll(void);
 */
 
 void SWD_FlashTestImage(void);
+
+/* DESTRUCTIVE F401RCT6 mass-erase/program/verify test; leaves target halted. */
+void SWD_FlashTestImageF4(void);
 
 #ifdef __cplusplus
 }

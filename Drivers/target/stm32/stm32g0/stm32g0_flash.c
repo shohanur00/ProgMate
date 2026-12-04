@@ -1,6 +1,6 @@
 /**
- * @file    swd_flash.c
- * @brief   STM32G0 Flash driver over SWD MEM-AP. API and rules: see swd_flash.h.
+ * @file    stm32g0_flash.c
+ * @brief   STM32G0 Flash driver over SWD MEM-AP. API and rules: see stm32g0_flash.h.
  *
  * Register offsets and bit positions: checked against ST's cmsis_device_g0.
  * Base address and unlock keys: confirmed on hardware (STM32G030F6).
@@ -12,21 +12,18 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "swd_flash.h"
-#include "../mem/swd_mem.h"
+#include "stm32g0_flash.h"
+#include "stm32g0_target.h"
+#include "../../../swd/mem/swd_mem.h"
+#include "../../../timecore/timecore.h"
 
 
 /* --------------------------------------------------------------------------
  * Target constants
  * -------------------------------------------------------------------------- */
 
-#define G0F_FLASH_START         0x08000000UL
+#define G0F_FLASH_START         STM32G0_FLASH_START
 
-/*
- * Temporary: STM32G030F6 (32 KB). Later this should come from the target layer
- * (Flash size register at 0x1FFF75E0).
- */
-#define G0F_FLASH_MAX           (32UL * 1024UL)
 
 /* Flash controller registers */
 #define G0F_REG_BASE            0x40022000UL
@@ -40,6 +37,8 @@
 
 /* FLASH_CR bits */
 #define G0F_CR_PG               (1UL << 0U)     /* programming        */
+#define G0F_CR_PER              (1UL << 1U)     /* page erase         */
+#define G0F_CR_PNB_MASK         (0x3FFUL << 3U) /* page number [12:3] */
 #define G0F_CR_MER1             (1UL << 2U)     /* mass erase         */
 #define G0F_CR_STRT             (1UL << 16U)    /* start erase        */
 #define G0F_CR_LOCK             (1UL << 31U)    /* controller locked  */
@@ -58,10 +57,12 @@
  * -------------------------------------------------------------------------- */
 
 /*
- * Number of SR reads before giving up. This counts polls, not time, so the
- * real timeout depends on the SWD clock speed.
+ * Time-based operation limits. A bounded poll ceiling is retained as a
+ * fail-safe if the TimeCore interrupt/tick is unavailable.
  */
-#define G0F_POLL_LIMIT          2000U
+#define G0F_ERASE_TIMEOUT_MS    6000U
+#define G0F_PROGRAM_TIMEOUT_MS  1000U
+#define G0F_WAIT_MAX_POLLS      1000000U
 
 /* Words read per block in Verify / BlankCheck (stack buffer, 256 bytes). */
 #define G0F_READ_CHUNK_WORDS    64U
@@ -71,35 +72,83 @@
  * Private helpers
  * -------------------------------------------------------------------------- */
 
-/* True if [address, address + words * 4) is word-aligned and inside the Flash. */
-static bool Flash_RangeValid(uint32_t address, uint32_t words)
+SWD_Status_t STM32G0_Flash_SetSize(STM32G0_FlashContext_t *context, uint32_t bytes)
 {
-    uint32_t offset;
+    if ((context == NULL) || (bytes == 0U) ||
+        (context->max_flash_bytes == 0U) ||
+        (context->page_size_bytes == 0U) ||
+        ((context->bank_layout != STM32G0_BANK_LAYOUT_SINGLE) &&
+         (context->bank_layout != STM32G0_BANK_LAYOUT_DUAL)) ||
+        (bytes > context->max_flash_bytes) ||
+        ((bytes % context->page_size_bytes) != 0U))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
 
-    if ((address & 3UL) != 0U)          { return false; }
-    if (address < G0F_FLASH_START)      { return false; }
-
-    offset = address - G0F_FLASH_START;
-    if (offset > G0F_FLASH_MAX)         { return false; }
-
-    return (words <= ((G0F_FLASH_MAX - offset) / 4UL));
+    context->flash_size_bytes = bytes;
+    return SWD_STATUS_OK;
 }
 
 
-/* Wait until BSY1 clears. The last FLASH_SR value is returned in *sr. */
-static SWD_Status_t Flash_WaitIdle(uint32_t *sr)
+/* True if [address, address + words * 4) is word-aligned and inside the Flash. */
+static bool Flash_RangeValid(const STM32G0_FlashContext_t *context,
+                             uint32_t address, uint32_t words)
+{
+    uint32_t offset;
+
+    if ((context == NULL) ||
+        (context->flash_size_bytes == 0U) ||
+        (context->max_flash_bytes == 0U) ||
+        (context->flash_size_bytes > context->max_flash_bytes))
+    {
+        return false;
+    }
+
+    if ((address & 3UL) != 0U) { return false; }
+    if (address < G0F_FLASH_START) { return false; }
+
+    offset = address - G0F_FLASH_START;
+    if (offset > context->flash_size_bytes) { return false; }
+
+    /* Subtraction-based check avoids address + length overflow. */
+    return (words <= ((context->flash_size_bytes - offset) / sizeof(uint32_t)));
+}
+
+
+/* Never modify FLASH_CR while BSY1/CFGBSY is asserted. */
+static void Flash_ClearOperationIfIdle(void)
+{
+    uint32_t sr = 0U;
+    if (SWD_Mem_Read32(G0F_REG_SR, &sr) != SWD_STATUS_OK) return;
+    if ((sr & (G0F_SR_BSY1 | G0F_SR_CFGBSY)) != 0U) return;
+    (void)SWD_Mem_Write32(G0F_REG_CR, 0U);
+}
+
+
+/* Wait until BSY1 and CFGBSY clear. The last FLASH_SR value is returned in *sr. */
+static SWD_Status_t Flash_WaitIdle(uint32_t *sr, uint32_t timeout_ms)
 {
     SWD_Status_t status;
+    uint32_t start_tick;
+    uint32_t polls = 0U;
 
-    for (uint32_t i = 0U; i < G0F_POLL_LIMIT; i++)
+    if (sr == NULL) { return SWD_STATUS_INVALID_PARAM; }
+
+    start_tick = TimeCore_GetTick();
+
+    for (;;)
     {
         status = SWD_Mem_Read32(G0F_REG_SR, sr);
         if (status != SWD_STATUS_OK) { return status; }
 
-        if ((*sr & G0F_SR_BSY1) == 0U) { return SWD_STATUS_OK; }
-    }
+        if ((*sr & (G0F_SR_BSY1 | G0F_SR_CFGBSY)) == 0U) { return SWD_STATUS_OK; }
 
-    return SWD_STATUS_TIMEOUT;
+        if ((uint32_t)(TimeCore_GetTick() - start_tick) >= timeout_ms)
+            { return SWD_STATUS_TIMEOUT; }
+
+        if (++polls >= G0F_WAIT_MAX_POLLS)
+            { return SWD_STATUS_TIMEOUT; }
+    }
 }
 
 
@@ -145,7 +194,7 @@ static SWD_Status_t Flash_Prepare(void)
  * Lock / unlock
  * -------------------------------------------------------------------------- */
 
-SWD_Status_t SWD_Flash_Unlock(void)
+SWD_Status_t STM32G0_Flash_Unlock(void)
 {
     SWD_Status_t status;
     uint32_t cr = 0U;
@@ -169,7 +218,7 @@ SWD_Status_t SWD_Flash_Unlock(void)
 }
 
 
-SWD_Status_t SWD_Flash_Lock(void)
+SWD_Status_t STM32G0_Flash_Lock(void)
 {
     return SWD_Mem_Write32(G0F_REG_CR, G0F_CR_LOCK);
 }
@@ -179,7 +228,7 @@ SWD_Status_t SWD_Flash_Lock(void)
  * Erase
  * -------------------------------------------------------------------------- */
 
-SWD_Status_t SWD_Flash_MassErase(void)
+SWD_Status_t STM32G0_Flash_MassErase(void)
 {
     SWD_Status_t status;
     uint32_t sr = 0U;
@@ -189,17 +238,18 @@ SWD_Status_t SWD_Flash_MassErase(void)
 
     /* Select mass erase first, then start it in a second write. */
     status = SWD_Mem_Write32(G0F_REG_CR, G0F_CR_MER1);
-    if (status != SWD_STATUS_OK) { return status; }
+    if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
 
     status = SWD_Mem_Write32(G0F_REG_CR, G0F_CR_MER1 | G0F_CR_STRT);
     if (status == SWD_STATUS_OK)
     {
-        status = Flash_WaitIdle(&sr);
+        status = Flash_WaitIdle(&sr, G0F_ERASE_TIMEOUT_MS);
     }
 
-    (void)SWD_Mem_Write32(G0F_REG_CR, 0U);              /* clear MER1, also after an error */
+    if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
 
-    if (status != SWD_STATUS_OK) { return status; }
+    status = SWD_Mem_Write32(G0F_REG_CR, 0U);              /* clear MER1 */
+    if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
 
     if ((sr & G0F_SR_ERR_MASK) != 0U)
     {
@@ -208,6 +258,107 @@ SWD_Status_t SWD_Flash_MassErase(void)
     }
 
     (void)SWD_Mem_Write32(G0F_REG_SR, G0F_SR_EOP);      /* clear end-of-operation flag */
+    return SWD_STATUS_OK;
+}
+
+
+SWD_Status_t STM32G0_Flash_EraseRange(const STM32G0_FlashContext_t *context,
+                                     uint32_t address, uint32_t size)
+{
+    SWD_Status_t status;
+    uint32_t offset;
+    uint32_t first_page;
+    uint32_t page_count;
+    uint32_t sr = 0U;
+    uint32_t page_size;
+
+    /*
+     * This implementation only supports the single-bank page-number
+     * encoding. Dual-bank erase requires bank-relative PNB/BKER handling.
+     */
+    if ((context == NULL) ||
+        (context->flash_size_bytes == 0U) ||
+        (context->max_flash_bytes == 0U) ||
+        (context->flash_size_bytes > context->max_flash_bytes) ||
+        (context->page_size_bytes == 0U) ||
+        (context->page_size_bytes > context->max_flash_bytes) ||
+        ((context->flash_size_bytes % context->page_size_bytes) != 0U) ||
+        (context->bank_layout != STM32G0_BANK_LAYOUT_SINGLE) ||
+        (size == 0U) ||
+        (address < G0F_FLASH_START))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    page_size = context->page_size_bytes;
+    offset = address - G0F_FLASH_START;
+
+    if (((offset % page_size) != 0U) ||
+        ((size % page_size) != 0U) ||
+        (offset >= context->flash_size_bytes) ||
+        (size > (context->flash_size_bytes - offset)))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    first_page = offset / page_size;
+    page_count = size / page_size;
+
+    /*
+     * PNB is a 10-bit page number in the currently supported single-bank
+     * implementation. Reject ranges that cannot be represented safely.
+     */
+    if ((first_page > (G0F_CR_PNB_MASK >> 3U)) ||
+        (page_count == 0U) ||
+        (page_count > ((G0F_CR_PNB_MASK >> 3U) - first_page + 1U)))
+    {
+        return SWD_STATUS_INVALID_PARAM;
+    }
+
+    for (uint32_t i = 0U; i < page_count; i++)
+    {
+        const uint32_t page = first_page + i;
+        const uint32_t cr = G0F_CR_PER |
+                            ((page << 3U) & G0F_CR_PNB_MASK);
+
+        status = Flash_Prepare();
+        if (status != SWD_STATUS_OK) { return status; }
+
+        status = SWD_Mem_Write32(G0F_REG_CR, cr);
+        if (status != SWD_STATUS_OK)
+        {
+            Flash_ClearOperationIfIdle();
+            return status;
+        }
+
+        status = SWD_Mem_Write32(G0F_REG_CR, cr | G0F_CR_STRT);
+        if (status == SWD_STATUS_OK)
+        {
+            status = Flash_WaitIdle(&sr, G0F_ERASE_TIMEOUT_MS);
+        }
+
+        if (status != SWD_STATUS_OK)
+        {
+            Flash_ClearOperationIfIdle();
+            return status;
+        }
+
+        status = SWD_Mem_Write32(G0F_REG_CR, 0U);
+        if (status != SWD_STATUS_OK)
+        {
+            Flash_ClearOperationIfIdle();
+            return status;
+        }
+
+        if ((sr & G0F_SR_ERR_MASK) != 0U)
+        {
+            (void)SWD_Mem_Write32(G0F_REG_SR, sr & G0F_SR_ERR_MASK);
+            return SWD_STATUS_FAULT;
+        }
+
+        (void)SWD_Mem_Write32(G0F_REG_SR, G0F_SR_EOP);
+    }
+
     return SWD_STATUS_OK;
 }
 
@@ -230,33 +381,49 @@ static SWD_Status_t Flash_ProgramDW(uint32_t address,
     const uint32_t data[2] = { lo, hi };
 
     status = SWD_Mem_Write32(G0F_REG_CR, G0F_CR_PG);
-    if (status != SWD_STATUS_OK) { return status; }
+    if (status != SWD_STATUS_OK) { Flash_ClearOperationIfIdle(); return status; }
 
     status = SWD_Mem_WriteBlock(address, data, 2U);
 
     if (status == SWD_STATUS_OK)
     {
-        status = Flash_WaitIdle(&sr);
+        status = Flash_WaitIdle(&sr, G0F_PROGRAM_TIMEOUT_MS);
     }
 
-    if ((status == SWD_STATUS_OK) && ((sr & G0F_SR_ERR_MASK) != 0U))
+    if (status != SWD_STATUS_OK)
+    {
+        /* Clear PG only if the controller has become idle. */
+        Flash_ClearOperationIfIdle();
+        return status;
+    }
+
+    if ((sr & G0F_SR_ERR_MASK) != 0U)
     {
         (void)SWD_Mem_Write32(G0F_REG_SR, sr & G0F_SR_ERR_MASK);
         status = SWD_STATUS_FAULT;
     }
 
-    (void)SWD_Mem_Write32(G0F_REG_CR, 0U);              /* clear PG, also after an error */
+    /* BSY is confirmed clear, so PG can now be safely cleared. */
+    {
+        SWD_Status_t cleanup_status = SWD_Mem_Write32(G0F_REG_CR, 0U);
+        if (cleanup_status != SWD_STATUS_OK)
+        {
+            Flash_ClearOperationIfIdle();
+            return cleanup_status;
+        }
+    }
 
     return status;
 }
 
 
-SWD_Status_t SWD_Flash_Program(uint32_t address, const uint32_t *data, uint32_t words)
+SWD_Status_t STM32G0_Flash_Program(const STM32G0_FlashContext_t *context,
+                                   uint32_t address, const uint32_t *data, uint32_t words)
 {
     SWD_Status_t status;
 
     if ((data == NULL) || ((address & 7UL) != 0U) || ((words & 1U) != 0U) ||
-        !Flash_RangeValid(address, words))
+        !Flash_RangeValid(context, address, words))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
@@ -287,15 +454,16 @@ SWD_Status_t SWD_Flash_Program(uint32_t address, const uint32_t *data, uint32_t 
  * Verify / blank check
  * -------------------------------------------------------------------------- */
 
-SWD_Status_t SWD_Flash_Verify(uint32_t address, const uint32_t *data,
-                              uint32_t words, uint32_t *mismatches)
+SWD_Status_t STM32G0_Flash_Verify(const STM32G0_FlashContext_t *context,
+                                  uint32_t address, const uint32_t *data,
+                                  uint32_t words, uint32_t *mismatches)
 {
     SWD_Status_t status;
     uint32_t buffer[G0F_READ_CHUNK_WORDS];
     uint32_t done;
     uint32_t chunk;
 
-    if ((data == NULL) || (mismatches == NULL) || !Flash_RangeValid(address, words))
+    if ((data == NULL) || (mismatches == NULL) || !Flash_RangeValid(context, address, words))
     {
         return SWD_STATUS_INVALID_PARAM;
     }
@@ -320,14 +488,15 @@ SWD_Status_t SWD_Flash_Verify(uint32_t address, const uint32_t *data,
 }
 
 
-SWD_Status_t SWD_Flash_BlankCheck(uint32_t address, uint32_t words, uint32_t *non_blank)
+SWD_Status_t STM32G0_Flash_BlankCheck(const STM32G0_FlashContext_t *context,
+                                      uint32_t address, uint32_t words, uint32_t *non_blank)
 {
     SWD_Status_t status;
     uint32_t buffer[G0F_READ_CHUNK_WORDS];
     uint32_t done;
     uint32_t chunk;
 
-    if ((non_blank == NULL) || !Flash_RangeValid(address, words))
+    if ((non_blank == NULL) || !Flash_RangeValid(context, address, words))
     {
         return SWD_STATUS_INVALID_PARAM;
     }

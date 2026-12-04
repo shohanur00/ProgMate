@@ -257,17 +257,26 @@ else()
     # -------------------------------------------------------------------------
 
     Firmware/firmware.c
+    Drivers/storage/storage.c
+    Drivers/storage/ram/storage_ram.c
     Drivers/swd/physical_layer/swd_phy.c
     Drivers/swd/timer/swd_timer.c
     Drivers/swd/protocol/swd_protocol.c
     Drivers/swd/test/swd_test.c
     Drivers/swd/swd.c
+    Drivers/target/cortex_m/cortex_m_core.c
     Drivers/swd/test/swd_phy_test.c
     Drivers/swd/mem/swd_mem.c
-    Drivers/swd/flash/swd_flash.c
+    Drivers/target/stm32/stm32g0/stm32g0_flash.c
+    Drivers/target/stm32/stm32g0/stm32g0_target.c
+    Drivers/target/stm32/stm32f4/stm32f4_flash.c
+    Drivers/target/stm32/stm32f4/stm32f4_target.c
+    Drivers/target/target_validation.c
+    Drivers/target/package/target_package_reader.c
     Drivers/swd/test/swd_flash_test.c
     Drivers/swd/program/swd_program.c
     Drivers/swd/test/target_image.c
+    Drivers/swd/test/target_image_f4.c
     Drivers/swd/test/swd_program_test.c
     Services/progress/progress.c
     Services/progress/progress_serial.c
