@@ -104,6 +104,7 @@ struct USB_Device
 
     uint8_t initialized;
     uint8_t started;
+    uint8_t stop_pending;
     uint8_t bus_reset_pending;
 };
 
