@@ -290,8 +290,12 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
 
         if (g_control.stage == USB_CONTROL_STAGE_DATA_IN)
         {
-            return USB_Control_StatusIn(device,
-                                        USB_CONTROL_STAGE_STATUS_OUT);
+            /*
+             * After the IN data stage, the host completes the control
+             * transfer with a zero-length OUT status packet.
+             */
+            g_control.stage = USB_CONTROL_STAGE_STATUS_OUT;
+            return USB_Endpoint_Transfer(device, USB_EP0_OUT, NULL, 0U);
         }
 
         if (g_control.stage == USB_CONTROL_STAGE_DEFERRED_ADDRESS)
