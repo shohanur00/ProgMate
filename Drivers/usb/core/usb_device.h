@@ -109,7 +109,7 @@ struct USB_Device
 USB_Status_t USB_Device_Init(USB_Device_t *device,
                              const USB_DeviceConfig_t *config);
 USB_Status_t USB_Device_Start(USB_Device_t *device);
-void USB_Device_Stop(USB_Device_t *device);
+USB_Status_t USB_Device_Stop(USB_Device_t *device);
 USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
                                 const USB_Event_t *event);
 USB_DeviceState_t USB_Device_GetState(const USB_Device_t *device);
