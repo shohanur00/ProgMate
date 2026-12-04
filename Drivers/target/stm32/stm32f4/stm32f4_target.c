@@ -248,19 +248,24 @@ static SWD_Status_t Target_Erase(void *context, Target_FlashEraseMode_t mode,
 }
 
 static SWD_Status_t Target_Program(void *context, uint32_t address,
-                                   const uint32_t *data, uint32_t words)
+                                   const uint8_t *data, uint32_t size_bytes)
 {
+    if ((data == NULL) || ((size_bytes % sizeof(uint32_t)) != 0U))
+        return SWD_STATUS_INVALID_PARAM;
     return STM32F4_Flash_Program(
-        (const STM32F4_FlashGeometry_t *)context, address, data, words);
+        (const STM32F4_FlashGeometry_t *)context, address,
+        (const uint32_t *)data, size_bytes / sizeof(uint32_t));
 }
 
 static SWD_Status_t Target_Verify(void *context, uint32_t address,
-                                  const uint32_t *data, uint32_t words,
+                                  const uint8_t *data, uint32_t size_bytes,
                                   uint32_t *mismatches)
 {
+    if ((data == NULL) || ((size_bytes % sizeof(uint32_t)) != 0U))
+        return SWD_STATUS_INVALID_PARAM;
     return STM32F4_Flash_Verify(
-        (const STM32F4_FlashGeometry_t *)context,
-        address, data, words, mismatches);
+        (const STM32F4_FlashGeometry_t *)context, address,
+        (const uint32_t *)data, size_bytes / sizeof(uint32_t), mismatches);
 }
 
 static const Target_FlashOps_t s_stm32f4_flash_ops =
