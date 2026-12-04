@@ -17,6 +17,7 @@ add_executable(test_stm32g0_target
 target_include_directories(test_stm32g0_target PRIVATE
     ../../../
     ../../../Drivers
+    ../../../Libraries
 )
 
 target_compile_options(test_stm32g0_target PRIVATE
