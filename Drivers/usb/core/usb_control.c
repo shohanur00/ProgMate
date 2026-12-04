@@ -187,6 +187,16 @@ static USB_Status_t USB_Control_CancelEndpoint(USB_Device_t *device,
         device->config.hal_context, endpoint_address);
 }
 
+USB_Status_t USB_Control_Deinit(USB_Device_t *device)
+{
+    if ((device == NULL) || (device->initialized == 0U))
+    {
+        return USB_STATUS_NOT_INITIALIZED;
+    }
+
+    return USB_Control_Abort(device, 0U);
+}
+
 static USB_Status_t USB_Control_Abort(USB_Device_t *device,
                                       uint8_t stall_endpoints)
 {
