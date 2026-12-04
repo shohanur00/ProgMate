@@ -118,8 +118,10 @@ static void TestBulkTransport(void)
     assert(CDC_ACM_SetConfiguration(&c,2U)==USB_STATUS_UNSUPPORTED);
     assert(CDC_ACM_SetConfiguration(&c,CDC_ACM_CONFIGURATION_VALUE)==USB_STATUS_OK);
     assert(c.configured==1U && c.rx_armed==1U);
-    assert(device.endpoints[2].address==CDC_ACM_EP_DATA_OUT);
-    assert(device.endpoints[3].address==CDC_ACM_EP_DATA_IN);
+    assert(c.notification_open==1U);
+    assert(device.endpoints[2].address==CDC_ACM_EP_NOTIFICATION);
+    assert(device.endpoints[3].address==CDC_ACM_EP_DATA_OUT);
+    assert(device.endpoints[4].address==CDC_ACM_EP_DATA_IN);
 
     c.rx_buffer[0]='P'; c.rx_buffer[1]='M'; c.rx_buffer[2]='!';
     event.type=USB_EVENT_DATA_OUT;
@@ -137,7 +139,7 @@ static void TestBulkTransport(void)
     assert(g_tx_count==1U && c.tx_busy==0U);
 
     assert(CDC_ACM_SetConfiguration(&c,0U)==USB_STATUS_OK);
-    assert(c.configured==0U && c.rx_open==0U && c.tx_open==0U);
+    assert(c.configured==0U && c.rx_open==0U && c.tx_open==0U && c.notification_open==0U);
     assert(USB_Device_Stop(&device)==USB_STATUS_OK);
 }
 
