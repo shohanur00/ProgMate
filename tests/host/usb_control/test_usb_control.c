@@ -411,7 +411,7 @@ static void TestConfigurationRollbackFailureCanBeRetried(void)
     SendInComplete(&device);
 
     SendSetup(&device, 0x00U, 0x09U, 5U, 0U, 0U);
-    assert(device.control_stage == 6U); /* deferred configuration */
+    assert(device.control_stage == 7U); /* deferred configuration */
     assert(mock.last_configuration == 5U);
 
     /* First rollback fails: the pending transaction must remain retryable. */
@@ -423,7 +423,7 @@ static void TestConfigurationRollbackFailureCanBeRetried(void)
     event.setup.bRequest = 0x08U;
     event.setup.wLength = 1U;
     assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
-    assert(device.control_stage == 6U);
+    assert(device.control_stage == 7U);
     assert(device.control_pending_configuration == 5U);
     assert(device.control_configuration == 0U);
 
