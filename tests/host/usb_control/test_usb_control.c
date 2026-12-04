@@ -661,7 +661,8 @@ static void TestBusResetClearsDeviceAndEndpointState(void)
 
     SendSetup(&device, 0x00U, 0x05U, 11U, 0U, 0U);
     SendInComplete(&device);
-    SendSetup(&device, 0x00U, 0x09U, 1U, 0U, 0U);
+    /* Match the bConfigurationValue in g_configuration_descriptor. */
+    SendSetup(&device, 0x00U, 0x09U, 5U, 0U, 0U);
     SendInComplete(&device);
 
     device.remote_wakeup_enabled = 1U;
