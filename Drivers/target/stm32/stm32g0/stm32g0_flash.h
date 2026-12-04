@@ -45,9 +45,23 @@
 /* --------------------------------------------------------------------------
  * Runtime geometry
  * -------------------------------------------------------------------------- */
+typedef enum
+{
+    STM32G0_BANK_LAYOUT_UNKNOWN = 0,
+    STM32G0_BANK_LAYOUT_SINGLE,
+    STM32G0_BANK_LAYOUT_DUAL
+} STM32G0_BankLayout_t;
+
 typedef struct
 {
+    /* Runtime capacity detected from the target's Flash-size register. */
     uint32_t flash_size_bytes;
+
+    /* Limits and geometry copied from the selected immutable device entry. */
+    uint32_t max_flash_bytes;
+    uint32_t sram_size_bytes;
+    uint32_t page_size_bytes;
+    STM32G0_BankLayout_t bank_layout;
 } STM32G0_FlashContext_t;
 
 
