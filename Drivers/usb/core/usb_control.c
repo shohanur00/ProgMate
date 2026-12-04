@@ -54,6 +54,101 @@ static uint8_t USB_Control_IsValidEndpointAddress(uint8_t address)
     return ((address & 0x70U) == 0U) ? 1U : 0U;
 }
 
+/*
+ * Resolve bConfigurationValue from the actual configuration descriptors.
+ * The descriptor index is an ordinal; bConfigurationValue is an independent
+ * USB-defined value and must not be inferred from that index.
+ */
+static USB_Status_t USB_Control_IsConfigurationSupported(
+    USB_Device_t *device, uint8_t configuration)
+{
+    uint8_t index;
+    uint8_t found = 0U;
+
+    if (configuration == 0U)
+    {
+        return USB_STATUS_OK;
+    }
+
+    if ((device->config.configuration_count == 0U) ||
+        (device->config.get_descriptor == NULL))
+    {
+        return USB_STATUS_UNSUPPORTED;
+    }
+
+    for (index = 0U; index < device->config.configuration_count; index++)
+    {
+        const uint8_t *descriptor = NULL;
+        uint16_t descriptor_length = 0U;
+        uint16_t total_length;
+        uint8_t value;
+
+        if (device->config.get_descriptor(
+                device->config.descriptor_context, 2U, index, 0U,
+                &descriptor, &descriptor_length) != USB_STATUS_OK)
+        {
+            return USB_STATUS_ERROR;
+        }
+
+        if ((descriptor == NULL) || (descriptor_length < 9U) ||
+            (descriptor[0] < 9U) || (descriptor[1] != 2U))
+        {
+            return USB_STATUS_ERROR;
+        }
+
+        total_length = (uint16_t)descriptor[2] |
+                       ((uint16_t)descriptor[3] << 8U);
+        if ((total_length < descriptor[0]) ||
+            (total_length > descriptor_length))
+        {
+            return USB_STATUS_ERROR;
+        }
+
+        value = descriptor[5];
+        if (value == 0U)
+        {
+            return USB_STATUS_ERROR;
+        }
+
+        if (value == configuration)
+        {
+            if (found != 0U)
+            {
+                return USB_STATUS_ERROR;
+            }
+            found = 1U;
+        }
+    }
+
+    return (found != 0U) ? USB_STATUS_OK : USB_STATUS_UNSUPPORTED;
+}
+
+/* Close every non-control endpoint when the device is unconfigured. */
+static USB_Status_t USB_Control_CloseNonControlEndpoints(
+    USB_Device_t *device)
+{
+    uint32_t i;
+
+    for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
+    {
+        uint8_t address;
+
+        if ((device->endpoints[i].is_open == 0U) ||
+            ((device->endpoints[i].address & 0x0FU) == 0U))
+        {
+            continue;
+        }
+
+        address = device->endpoints[i].address;
+        if (USB_Endpoint_Close(device, address) != USB_STATUS_OK)
+        {
+            return USB_STATUS_ERROR;
+        }
+    }
+
+    return USB_STATUS_OK;
+}
+
 static void USB_Control_ClearPendingOut(USB_Device_t *device)
 {
     if (device->control_out_buffer != NULL)
@@ -299,7 +394,9 @@ static USB_Status_t USB_Control_HandleStandard(USB_Device_t *device)
                  device->state != USB_DEVICE_STATE_CONFIGURED) ||
                 ((setup->wValue & 0xFF00U) != 0U) ||
                 (setup->wIndex != 0U) || (setup->wLength != 0U) ||
-                (setup->wValue > USB_DEVICE_MAX_CONFIGURATIONS))
+                (setup->wValue > 0x00FFU) ||
+                (USB_Control_IsConfigurationSupported(
+                    device, (uint8_t)setup->wValue) != USB_STATUS_OK))
             {
                 return USB_Control_Stall(device);
             }
@@ -523,9 +620,15 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
                     device->config.configuration_context,
                     device->control_pending_configuration);
             }
+            if ((status == USB_STATUS_OK) &&
+                (device->control_pending_configuration == 0U))
+            {
+                status = USB_Control_CloseNonControlEndpoints(device);
+            }
             if (status == USB_STATUS_OK)
             {
-                device->control_configuration = device->control_pending_configuration;
+                device->control_configuration =
+                    device->control_pending_configuration;
                 device->state = (device->control_configuration == 0U)
                     ? ((device->address == 0U)
                         ? USB_DEVICE_STATE_DEFAULT
