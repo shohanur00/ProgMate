@@ -281,18 +281,38 @@ static USB_Status_t USB_Control_HandleStandard(USB_Device_t *device)
     }
 }
 
-void USB_Control_Init(USB_Device_t *device)
+USB_Status_t USB_Control_Init(USB_Device_t *device)
 {
+    USB_Status_t status;
+
+    if ((device == NULL) || (device->initialized == 0U))
+    {
+        return USB_STATUS_INVALID_PARAM;
+    }
+
     device->control_stage = USB_CONTROL_STAGE_IDLE;
     device->control_pending_address = 0U;
     device->control_pending_configuration = 0U;
     device->control_configuration = 0U;
     (void)memset(device->control_status_buffer, 0,
                  sizeof(device->control_status_buffer));
-    (void)USB_Endpoint_Open(device, USB_EP0_OUT, USB_ENDPOINT_CONTROL,
-                            USB_EP0_MAX_PACKET_SIZE, 0U);
-    (void)USB_Endpoint_Open(device, USB_EP0_IN, USB_ENDPOINT_CONTROL,
-                            USB_EP0_MAX_PACKET_SIZE, 0U);
+
+    status = USB_Endpoint_Open(device, USB_EP0_OUT, USB_ENDPOINT_CONTROL,
+                               USB_EP0_MAX_PACKET_SIZE, 0U);
+    if (status != USB_STATUS_OK)
+    {
+        return status;
+    }
+
+    status = USB_Endpoint_Open(device, USB_EP0_IN, USB_ENDPOINT_CONTROL,
+                               USB_EP0_MAX_PACKET_SIZE, 0U);
+    if (status != USB_STATUS_OK)
+    {
+        (void)USB_Endpoint_Close(device, USB_EP0_OUT);
+        return status;
+    }
+
+    return USB_STATUS_OK;
 }
 
 USB_Status_t USB_Control_OnEvent(USB_Device_t *device,

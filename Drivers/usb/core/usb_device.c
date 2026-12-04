@@ -139,13 +139,18 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
         device->speed = event->speed;
         device->address = 0U;
         device->remote_wakeup_enabled = 0U;
+        device->state_before_suspend = USB_DEVICE_STATE_DEFAULT;
 
         /*
          * A bus reset resets the controller's endpoint configuration too.
          * Clear the software registry before reopening the mandatory EP0 pair.
          */
         (void)memset(device->endpoints, 0, sizeof(device->endpoints));
-        USB_Control_Init(device);
+        status = USB_Control_Init(device);
+        if (status != USB_STATUS_OK)
+        {
+            return status;
+        }
     }
     else if (event->type == USB_EVENT_SUSPEND)
     {

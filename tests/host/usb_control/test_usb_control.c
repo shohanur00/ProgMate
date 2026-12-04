@@ -13,10 +13,13 @@ typedef struct
     uint8_t last_stalled_endpoint;
     uint8_t stall_count;
     uint8_t open_count;
+    uint8_t close_count;
     uint8_t set_address_count;
     uint8_t last_set_address;
     uint8_t last_configuration;
     uint8_t configuration_count;
+    uint8_t fail_open_enabled;
+    uint8_t fail_open_endpoint;
     uint8_t *last_buffer;
     uint16_t last_length;
 } MockUsb_t;
@@ -66,6 +69,11 @@ static USB_Status_t Mock_EndpointOpen(void *context, uint8_t address,
     (void)type;
     (void)max_packet_size;
     (void)interval;
+    if ((mock->fail_open_enabled != 0U) &&
+        (mock->fail_open_endpoint == address))
+    {
+        return USB_STATUS_ERROR;
+    }
     mock->open_count++;
     mock->last_endpoint = address;
     return USB_STATUS_OK;
@@ -73,8 +81,9 @@ static USB_Status_t Mock_EndpointOpen(void *context, uint8_t address,
 
 static USB_Status_t Mock_EndpointClose(void *context, uint8_t address)
 {
-    (void)context;
+    MockUsb_t *mock = (MockUsb_t *)context;
     (void)address;
+    mock->close_count++;
     return USB_STATUS_OK;
 }
 
@@ -174,12 +183,35 @@ static void SendInComplete(USB_Device_t *device)
     assert(USB_Device_OnEvent(device, &event) == USB_STATUS_OK);
 }
 
+static void SendBusReset(USB_Device_t *device)
+{
+    USB_Event_t event;
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_BUS_RESET;
+    event.speed = USB_SPEED_FULL;
+    assert(USB_Device_OnEvent(device, &event) == USB_STATUS_OK);
+}
+
+static uint32_t CountOpenEndpoints(const USB_Device_t *device)
+{
+    uint32_t count = 0U;
+    uint32_t i;
+
+    for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
+    {
+        if (device->endpoints[i].is_open != 0U)
+        {
+            count++;
+        }
+    }
+    return count;
+}
+
 static void TestSetAddressAndConfiguration(void)
 {
     MockUsb_t mock = {0};
     USB_Device_t device;
     USB_DeviceConfig_t config = {0};
-    USB_Event_t event;
 
     config.hal = &g_mock_hal;
     config.hal_context = &mock;
@@ -187,11 +219,7 @@ static void TestSetAddressAndConfiguration(void)
     config.configuration_context = &mock;
 
     assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
-
-    (void)memset(&event, 0, sizeof(event));
-    event.type = USB_EVENT_BUS_RESET;
-    event.speed = USB_SPEED_FULL;
-    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    SendBusReset(&device);
     assert(mock.open_count == 2U);
 
     SendSetup(&device, 0x00U, 0x05U, 7U, 0U, 0U);
@@ -218,16 +246,11 @@ static void TestInvalidConfigurationStalls(void)
     MockUsb_t mock = {0};
     USB_Device_t device;
     USB_DeviceConfig_t config = {0};
-    USB_Event_t event;
 
     config.hal = &g_mock_hal;
     config.hal_context = &mock;
     assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
-
-    (void)memset(&event, 0, sizeof(event));
-    event.type = USB_EVENT_BUS_RESET;
-    event.speed = USB_SPEED_FULL;
-    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    SendBusReset(&device);
 
     device.state = USB_DEVICE_STATE_ADDRESSED;
     device.address = 3U;
@@ -248,11 +271,7 @@ static void TestGetDescriptorAndStatusStages(void)
     config.hal_context = &mock;
     config.get_descriptor = Mock_GetDescriptor;
     assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
-
-    (void)memset(&event, 0, sizeof(event));
-    event.type = USB_EVENT_BUS_RESET;
-    event.speed = USB_SPEED_FULL;
-    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    SendBusReset(&device);
 
     SendSetup(&device, 0x80U, 0x06U, 0x0100U, 0U, 18U);
     assert(mock.last_endpoint == 0x80U);
@@ -279,11 +298,108 @@ static void TestGetDescriptorAndStatusStages(void)
     assert(mock.last_buffer[0] == 0U && mock.last_buffer[1] == 0U);
 }
 
+static void TestBusResetClearsDeviceAndEndpointState(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+
+    SendSetup(&device, 0x00U, 0x05U, 11U, 0U, 0U);
+    SendInComplete(&device);
+    SendSetup(&device, 0x00U, 0x09U, 1U, 0U, 0U);
+    SendInComplete(&device);
+
+    device.remote_wakeup_enabled = 1U;
+    assert(device.state == USB_DEVICE_STATE_CONFIGURED);
+    assert(device.address == 11U);
+    assert(CountOpenEndpoints(&device) == 2U);
+
+    SendBusReset(&device);
+
+    assert(device.state == USB_DEVICE_STATE_DEFAULT);
+    assert(device.address == 0U);
+    assert(device.control_configuration == 0U);
+    assert(device.remote_wakeup_enabled == 0U);
+    assert(CountOpenEndpoints(&device) == 2U);
+    assert(device.endpoints[0].is_open != 0U);
+    assert(device.endpoints[1].is_open != 0U);
+    assert((device.endpoints[0].address == 0x00U) ||
+           (device.endpoints[0].address == 0x80U));
+    assert((device.endpoints[1].address == 0x00U) ||
+           (device.endpoints[1].address == 0x80U));
+    assert(device.endpoints[0].address != device.endpoints[1].address);
+}
+
+static void TestIndependentDeviceInstances(void)
+{
+    MockUsb_t mock_a = {0};
+    MockUsb_t mock_b = {0};
+    USB_Device_t device_a;
+    USB_Device_t device_b;
+    USB_DeviceConfig_t config_a = {0};
+    USB_DeviceConfig_t config_b = {0};
+
+    config_a.hal = &g_mock_hal;
+    config_a.hal_context = &mock_a;
+    config_b.hal = &g_mock_hal;
+    config_b.hal_context = &mock_b;
+
+    assert(USB_Device_Init(&device_a, &config_a) == USB_STATUS_OK);
+    assert(USB_Device_Init(&device_b, &config_b) == USB_STATUS_OK);
+    SendBusReset(&device_a);
+    SendBusReset(&device_b);
+
+    SendSetup(&device_a, 0x00U, 0x05U, 5U, 0U, 0U);
+    SendSetup(&device_b, 0x00U, 0x05U, 9U, 0U, 0U);
+
+    SendInComplete(&device_b);
+    assert(device_b.address == 9U);
+    assert(device_b.state == USB_DEVICE_STATE_ADDRESSED);
+    assert(device_a.address == 0U);
+    assert(device_a.state == USB_DEVICE_STATE_DEFAULT);
+
+    SendInComplete(&device_a);
+    assert(device_a.address == 5U);
+    assert(device_a.state == USB_DEVICE_STATE_ADDRESSED);
+    assert(device_b.address == 9U);
+}
+
+static void TestEp0OpenFailureIsReportedAndRolledBack(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+
+    mock.fail_open_enabled = 1U;
+    mock.fail_open_endpoint = 0x80U;
+
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_BUS_RESET;
+    event.speed = USB_SPEED_FULL;
+
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
+    assert(CountOpenEndpoints(&device) == 0U);
+    assert(mock.close_count == 1U);
+}
+
 int main(void)
 {
     TestSetAddressAndConfiguration();
     TestInvalidConfigurationStalls();
     TestGetDescriptorAndStatusStages();
+    TestBusResetClearsDeviceAndEndpointState();
+    TestIndependentDeviceInstances();
+    TestEp0OpenFailureIsReportedAndRolledBack();
     puts("usb control host tests: PASS");
     return 0;
 }

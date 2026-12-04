@@ -14,7 +14,7 @@ extern "C" {
 struct USB_Device;
 typedef struct USB_Device USB_Device_t;
 
-void USB_Control_Init(USB_Device_t *device);
+USB_Status_t USB_Control_Init(USB_Device_t *device);
 USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
                                  const USB_Event_t *event);
 
