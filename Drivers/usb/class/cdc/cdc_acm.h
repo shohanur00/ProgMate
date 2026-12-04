@@ -31,7 +31,7 @@ typedef struct {
     CDC_ACM_TxCallback_t tx_callback;
     void *io_context;
     uint8_t rx_buffer[CDC_ACM_FS_BULK_MAX_PACKET_SIZE];
-    uint8_t rx_open, tx_open, rx_armed, tx_busy, configured;
+    uint8_t rx_open, tx_open, notification_open, rx_armed, tx_busy, configured;
 } CDC_ACM_t;
 /* Initialize context to 115200-8-N-1 before USB_Device_Init(). */
 void CDC_ACM_ContextInit(CDC_ACM_t *cdc);
