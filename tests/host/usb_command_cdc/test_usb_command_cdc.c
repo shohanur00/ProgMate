@@ -49,6 +49,8 @@ static void TestCdcCommandBridge(void)
                               request,sizeof(request));
     assert(length==sizeof(request));
     g_rx(g_io_context,request,length);
+    assert(bridge.tx_count==0U && bridge.tx_in_flight==0U);
+    USB_CommandCdc_Poll(&bridge);
     assert(bridge.tx_count==1U && bridge.tx_in_flight==1U);
     /* 9-byte frame overhead + status byte + one response data byte. */
     assert(g_last_tx_length==11U);
@@ -57,6 +59,7 @@ static void TestCdcCommandBridge(void)
     assert(g_last_tx[5]==2U && g_last_tx[6]==0U);
     assert(g_last_tx[7]==USB_COMMAND_STATUS_OK && g_last_tx[8]==0x42U);
     CompleteTx();
+    USB_CommandCdc_Poll(&bridge);
     assert(bridge.tx_count==0U && bridge.tx_in_flight==0U);
 }
 static void TestBusyRetry(void)
@@ -69,11 +72,13 @@ static void TestBusyRetry(void)
     length=USB_Command_Encode(8U,USB_COMMAND_INFO,NULL,0U,
                               request,sizeof(request));
     g_rx(g_io_context,request,length);
+    USB_CommandCdc_Poll(&bridge);
     assert(bridge.tx_count==1U && bridge.tx_in_flight==0U);
     g_tx_busy=0U;
     USB_CommandCdc_Poll(&bridge);
     assert(bridge.tx_in_flight==1U && bridge.tx_count==1U);
     CompleteTx();
+    USB_CommandCdc_Poll(&bridge);
     assert(bridge.tx_count==0U);
 }
 int main(void)
