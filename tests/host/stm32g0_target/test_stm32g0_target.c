@@ -143,12 +143,13 @@ static void Test_ValidG030F6Identity(void)
     assert(info.sram_size_bytes == TEST_SRAM_SIZE_BYTES);
 
     assert(context.flash_size_bytes == 32UL * 1024UL);
-    assert(context.max_flash_bytes == TEST_FLASH_MAX_BYTES);
+    assert(context.max_flash_bytes == 32UL * 1024UL);
     assert(context.sram_size_bytes == TEST_SRAM_SIZE_BYTES);
     assert(context.page_size_bytes == STM32G0_FLASH_ERASE_UNIT);
     assert(context.bank_layout == STM32G0_BANK_LAYOUT_SINGLE);
 
-    assert(STM32G0_FlashTarget.flash_size == context.max_flash_bytes);
+    /* Descriptor maximum spans the supported G030 x6/x8 family. */
+    assert(STM32G0_FlashTarget.flash_size == TEST_FLASH_MAX_BYTES);
     assert(STM32G0_FlashTarget.sram_size == context.sram_size_bytes);
     assert(STM32G0_FlashTarget.erase_unit_bytes == context.page_size_bytes);
 }
