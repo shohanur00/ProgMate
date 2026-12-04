@@ -222,8 +222,39 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
         }
 
         /*
-         * A bus reset resets the controller's endpoint configuration too.
-         * Clear the software registry before reopening the mandatory EP0 pair.
+         * EP0 cancellation is handled by USB_Control_OnEvent(). Cancel every
+         * non-control endpoint before dropping its software record: the HAL
+         * contract requires cancellation to stop DMA and suppress late
+         * completion events, even when a physical bus reset has occurred.
+         * Keep the registry intact if any cancellation fails so recovery can
+         * retry without losing ownership of an in-flight buffer.
+         */
+        {
+            uint32_t i;
+
+            for (i = 0U; i < USB_DEVICE_MAX_ENDPOINTS; i++)
+            {
+                uint8_t endpoint_address;
+
+                if ((device->endpoints[i].is_open == 0U) ||
+                    ((device->endpoints[i].address & 0x0FU) == 0U))
+                {
+                    continue;
+                }
+
+                endpoint_address = device->endpoints[i].address;
+                status = device->config.hal->transfer_cancel(
+                    device->config.hal_context, endpoint_address);
+                if (status != USB_STATUS_OK)
+                {
+                    return status;
+                }
+            }
+        }
+
+        /*
+         * All transfers are now quiescent. A bus reset also resets the
+         * controller's endpoint configuration, so rebuild the EP0 pair.
          */
         (void)memset(device->endpoints, 0, sizeof(device->endpoints));
         status = USB_Control_Init(device);
