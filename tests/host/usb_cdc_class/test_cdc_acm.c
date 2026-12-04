@@ -36,6 +36,31 @@ static void TestSetLineCoding(void)
     assert(CDC_ACM_ControlOutComplete(&c,&s,buffer,7U)==USB_STATUS_OK);
     assert(c.line_coding.baud_rate==115200U && c.line_coding.data_bits==8U);
 }
+static void TestGetLineCoding(void)
+{
+    CDC_ACM_t c; USB_SetupPacket_t setup={0xA1U,0x21U,0U,0U,7U};
+    const uint8_t *buffer=NULL; uint16_t length=0U;
+    const uint8_t coding[7]={0x00U,0xC2U,0x01U,0x00U,0U,0U,8U};
+    uint8_t *out=NULL; uint16_t capacity=0U;
+    USB_SetupPacket_t set={0x21U,0x20U,0U,0U,7U};
+
+    CDC_ACM_ContextInit(&c);
+    assert(CDC_ACM_GetClassDriver()->init(&c)==USB_STATUS_OK);
+    assert(CDC_ACM_ControlInPrepare(&c,&setup,&buffer,&length)==USB_STATUS_OK);
+    assert(length==7U && buffer!=NULL);
+    assert(buffer[0]==0x00U && buffer[1]==0xC2U &&
+           buffer[2]==0x01U && buffer[3]==0x00U);
+    assert(buffer[4]==0U && buffer[5]==0U && buffer[6]==8U);
+
+    assert(CDC_ACM_ControlOutPrepare(&c,&set,&out,&capacity)==USB_STATUS_OK);
+    for(uint16_t i=0U;i<7U;i++) out[i]=coding[i];
+    assert(CDC_ACM_ControlOutComplete(&c,&set,out,7U)==USB_STATUS_OK);
+    assert(CDC_ACM_ControlInPrepare(&c,&setup,&buffer,&length)==USB_STATUS_OK);
+    for(uint16_t i=0U;i<7U;i++) assert(buffer[i]==coding[i]);
+
+    setup.bRequest=0x20U;
+    assert(CDC_ACM_ControlInPrepare(&c,&setup,&buffer,&length)==USB_STATUS_UNSUPPORTED);
+}
 static void TestInvalidLineCodingAndRequests(void)
 {
     CDC_ACM_t c; USB_SetupPacket_t s={0x21U,0x20U,0U,0U,7U};
@@ -50,6 +75,6 @@ static void TestInvalidLineCodingAndRequests(void)
 int main(void)
 {
     TestInitAndDefaults(); TestSetControlLineState();
-    TestSetLineCoding(); TestInvalidLineCodingAndRequests();
+    TestSetLineCoding(); TestGetLineCoding(); TestInvalidLineCodingAndRequests();
     puts("USB CDC class tests passed."); return 0;
 }
