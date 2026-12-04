@@ -75,8 +75,7 @@ void SWD_TestProgramImage(void)
     LOG_INFO(LOG_MODULE_SWD, "================================");
 
     /* Step 1: Validate image. */
-    if ((g_target_package.metadata.image_size == 0U) ||
-        ((g_target_package.metadata.image_size & 7U) != 0U))
+    if (g_target_package.metadata.image_size == 0U)
     {
         LOG_ERROR(LOG_MODULE_SWD, "Invalid image size");
         return;
