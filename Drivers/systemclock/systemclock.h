@@ -6,6 +6,7 @@
 #define SYSTEMCLOCK_FREQ_HZ    170000000UL
 
 void SystemClock_Init(void);
+uint8_t SystemClock_USB48_Init(void);
 uint32_t SystemClock_GetFrequency(void);
 
 #endif
