@@ -33,16 +33,14 @@ static bool Target_IsValid(const Target_Flash_t *target, bool verify)
 {
     const Target_FlashOps_t *ops;
     if ((target == NULL) || (target->ops == NULL) ||
-        (target->flash_size == 0U) || ((target->flash_start & 3UL) != 0U) ||
-        ((target->flash_size & 3UL) != 0U) ||
+        (target->flash_size == 0U) ||
         (target->program_unit_bytes == 0U) ||
         (target->program_alignment_bytes == 0U) ||
-        ((target->program_unit_bytes % sizeof(uint32_t)) != 0U) ||
         ((target->program_unit_bytes % target->program_alignment_bytes) != 0U) ||
         ((target->flash_start % target->program_alignment_bytes) != 0U) ||
-        ((target->program_mode != TARGET_FLASH_PROGRAM_STANDARD) &&
-         (target->program_mode != TARGET_FLASH_PROGRAM_FAST) &&
-         (target->program_mode != TARGET_FLASH_PROGRAM_BURST))) return false;
+        (target->program_mode != TARGET_FLASH_PROGRAM_STANDARD) ||
+        ((target->program_flags & ~(TARGET_FLASH_FLAG_REQUIRES_ERASED |
+                                    TARGET_FLASH_FLAG_SUPPORTS_PARTIAL_WRITE)) != 0U)) return false;
 
     ops = target->ops;
     return ((ops->unlock != NULL) && (ops->lock != NULL) &&
@@ -83,7 +81,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
     SWD_Status_t status, lock_status;
     CRC32_IEEE_Context_t crc;
     CRC32_IEEE_Context_t program_crc;
-    uint32_t chunk_limit, chunk_bytes, offset, image_size, program_size, total_words;
+    uint32_t chunk_limit, chunk_bytes, offset, image_size, program_size;
     uint32_t valid_bytes, program_unit, total_mismatches = 0U;
     uint32_t first_mismatch_offset = UINT32_MAX;
     bool verify;
@@ -130,10 +128,9 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
     }
 
     program_unit = target->program_unit_bytes;
-    if ((program_unit == 0U) || ((program_unit % sizeof(uint32_t)) != 0U) ||
+    if ((program_unit == 0U) ||
         (image_size > (UINT32_MAX - (program_unit - 1U))) ||
         (((uintptr_t)workspace & 3U) != 0U) ||
-        ((workspace_size_bytes % program_unit) != 0U) ||
         (workspace_size_bytes < program_unit))
     {
         SetReport(program_report, SWD_PROGRAM_PHASE_CRC_SCAN, 0U,
@@ -141,15 +138,16 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
         return SWD_STATUS_INVALID_PARAM;
     }
 
-    program_size = ((image_size + program_unit - 1U) / program_unit) * program_unit;
+    if ((target->program_flags & TARGET_FLASH_FLAG_SUPPORTS_PARTIAL_WRITE) != 0U)
+        program_size = image_size;
+    else
+        program_size = ((image_size + program_unit - 1U) / program_unit) * program_unit;
     if (program_size > target->flash_size)
     {
         SetReport(program_report, SWD_PROGRAM_PHASE_CRC_SCAN, 0U,
                   STORAGE_STATUS_INVALID_ARGUMENT, SWD_STATUS_INVALID_PARAM);
         return SWD_STATUS_INVALID_PARAM;
     }
-    total_words = program_size / sizeof(uint32_t);
-
     chunk_limit = (workspace_size_bytes < program_size) ?
                   workspace_size_bytes : program_size;
     if ((target->max_program_bytes != 0U) &&
@@ -256,7 +254,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
      * Flash values (0xFF) in the caller's workspace.
      */
     CRC32_IEEE_Init(&program_crc);
-    ReportProgress(callback, context, SWD_PROGRAM_PHASE_PROGRAM, 0U, total_words);
+    ReportProgress(callback, context, SWD_PROGRAM_PHASE_PROGRAM, 0U, program_size);
     for (offset = 0U; offset < program_size; )
     {
         chunk_bytes = program_size - offset;
@@ -282,7 +280,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
         }
 
         status = ops->program(target->context, target->flash_start + offset,
-                              workspace, chunk_bytes / sizeof(uint32_t));
+                              (const uint8_t *)workspace, chunk_bytes);
         if (status != SWD_STATUS_OK)
         {
             (void)ops->lock(target->context);
@@ -293,7 +291,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
 
         offset += chunk_bytes;
         ReportProgress(callback, context, SWD_PROGRAM_PHASE_PROGRAM,
-                       offset / sizeof(uint32_t), total_words);
+                       offset, program_size);
     }
 
     if (CRC32_IEEE_Final(&program_crc) != meta->image_crc32)
@@ -320,7 +318,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
         return SWD_STATUS_OK;
     }
 
-    ReportProgress(callback, context, SWD_PROGRAM_PHASE_VERIFY, 0U, total_words);
+    ReportProgress(callback, context, SWD_PROGRAM_PHASE_VERIFY, 0U, program_size);
     for (offset = 0U; offset < program_size; )
     {
         uint32_t chunk_mismatches = 0U;
@@ -340,7 +338,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
         }
 
         status = ops->verify(target->context, target->flash_start + offset,
-                             workspace, chunk_bytes / sizeof(uint32_t),
+                             (const uint8_t *)workspace, chunk_bytes,
                              &chunk_mismatches);
         if (status != SWD_STATUS_OK)
         {
@@ -355,7 +353,7 @@ SWD_Status_t SWD_Program_PackageReaderWithProgress(
 
         offset += chunk_bytes;
         ReportProgress(callback, context, SWD_PROGRAM_PHASE_VERIFY,
-                       offset / sizeof(uint32_t), total_words);
+                       offset, program_size);
     }
 
     *mismatches = total_mismatches;
