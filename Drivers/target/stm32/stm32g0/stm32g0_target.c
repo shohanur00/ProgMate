@@ -11,51 +11,57 @@
 #define STM32G0_DBGMCU_IDCODE_ADDRESS 0x40015800UL
 #define STM32G0_FLASH_SIZE_ADDRESS    0x1FFF75E0UL
 #define CORTEX_M_CPUID_ADDRESS        0xE000ED00UL
-#define STM32G0_DEVICE_ID_G030        0x0466UL
-
 typedef struct
 {
     uint32_t device_id;
+    uint32_t flash_size_bytes;
     uint32_t sram_size_bytes;
     uint32_t max_flash_bytes;
-    const uint32_t *allowed_flash_sizes;
-    uint32_t allowed_flash_size_count;
     STM32G0_BankLayout_t bank_layout;
     uint32_t page_size_bytes;
 } STM32G0_DeviceInfo_t;
 
 /*
- * Initial supported configuration:
- * STM32G030xx 32-Kbyte Flash configuration, validated on STM32G030F6.
+ * STM32G030x6: 32-Kbyte Flash, 8-Kbyte SRAM.
+ * Citation: DS12991 Rev 6, Table 1, Section 3.4 and Section 7;
+ * RM0454 Rev 5, Table 6 and Section 3.2.
  *
- * Memory geometry references:
- * - DS12991 Rev 6, Table 2 and Section 7: STM32G030F6 has 32-Kbyte
- *   Flash and 8-Kbyte SRAM (the x6 ordering code denotes 32 Kbytes).
- * - RM0454 Rev 5, Section 3.2: devices up to 128 Kbytes use one bank;
- *   Flash page size is 2 Kbytes.
- * - Device ID 0x0466 is retained from the existing driver and prior
- *   STM32G030F6 hardware identification; the exact RM register-table
- *   citation for DBGMCU_IDCODE remains to be confirmed.
+ * STM32G030x8: 64-Kbyte Flash, 8-Kbyte SRAM.
+ * Citation: DS12991 Rev 6, Table 1, Section 3.4 and Section 7;
+ * RM0454 Rev 5, Table 6 and Section 3.2.
+ *
+ * DBGMCU_IDCODE DEV_ID 0x466:
+ * RM0454 Rev 5, Section 29.10.1, Table 155.
  */
-static const uint32_t s_g030_32k_flash_sizes[] =
-{
-    32UL * 1024UL
-};
+#define STM32G0_DEVICE_ROW(name, id, sram, flash, page) \
+    { (id), (flash), (sram), (flash), \
+      STM32G0_BANK_LAYOUT_SINGLE, (page) },
 
 static const STM32G0_DeviceInfo_t s_stm32g0_devices[] =
 {
-    {
-        .device_id = STM32G0_DEVICE_ID_G030,
-        .sram_size_bytes = 8UL * 1024UL,
-        .max_flash_bytes = 32UL * 1024UL,
-        .allowed_flash_sizes = s_g030_32k_flash_sizes,
-        .allowed_flash_size_count =
-            (uint32_t)(sizeof(s_g030_32k_flash_sizes) /
-                       sizeof(s_g030_32k_flash_sizes[0])),
-        .bank_layout = STM32G0_BANK_LAYOUT_SINGLE,
-        .page_size_bytes = 2048UL
-    }
+    STM32G0_DEVICE_GEOMETRY_LIST(STM32G0_DEVICE_ROW)
 };
+
+#undef STM32G0_DEVICE_ROW
+
+#define STM32G0_DEVICE_COUNT \
+    ((uint32_t)(sizeof(s_stm32g0_devices) / sizeof(s_stm32g0_devices[0])))
+
+/*
+ * Every table row must fit within the descriptor maxima and use the
+ * descriptor's erase unit. The device geometry list also drives the
+ * compile-time maximum expressions in stm32g0_target.h.
+ */
+#define STM32G0_ASSERT_ROW(name, id, sram, flash, page) \
+    _Static_assert((flash) <= STM32G0_FLASH_MAX_SIZE_BYTES, \
+                   #name " Flash exceeds descriptor maximum"); \
+    _Static_assert((sram) <= STM32G0_SRAM_SIZE_BYTES, \
+                   #name " SRAM exceeds descriptor maximum"); \
+    _Static_assert((page) == STM32G0_FLASH_ERASE_UNIT, \
+                   #name " page size differs from descriptor erase unit");
+
+STM32G0_DEVICE_GEOMETRY_LIST(STM32G0_ASSERT_ROW)
+#undef STM32G0_ASSERT_ROW
 
 #define STM32G0_DEVICE_COUNT \
     ((uint32_t)(sizeof(s_stm32g0_devices) / sizeof(s_stm32g0_devices[0])))
@@ -82,12 +88,9 @@ static const STM32G0_DeviceInfo_t *Target_FindDeviceConfiguration(
 
         if (device->device_id != device_id) { continue; }
 
-        for (uint32_t j = 0U; j < device->allowed_flash_size_count; j++)
+        if (device->flash_size_bytes == flash_size_bytes)
         {
-            if (device->allowed_flash_sizes[j] == flash_size_bytes)
-            {
-                return device;
-            }
+            return device;
         }
     }
 
