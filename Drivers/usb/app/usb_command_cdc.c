@@ -83,7 +83,7 @@ void USB_CommandCdc_Init(USB_CommandCdc_t *bridge, CDC_ACM_t *cdc,
 void USB_CommandCdc_Poll(USB_CommandCdc_t *bridge)
 {
     USB_Status_t status;
-    USB_CommandCdc_TxSlot_t *slot;
+    USB_CommandCdcTxSlot_t *slot;
     if ((bridge == NULL) || (bridge->cdc == NULL) ||
         (bridge->tx_count == 0U) || (bridge->tx_in_flight != 0U))
         return;
