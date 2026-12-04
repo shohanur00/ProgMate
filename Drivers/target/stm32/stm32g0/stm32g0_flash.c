@@ -77,7 +77,8 @@ SWD_Status_t STM32G0_Flash_SetSize(STM32G0_FlashContext_t *context, uint32_t byt
     if ((context == NULL) || (bytes == 0U) ||
         (context->max_flash_bytes == 0U) ||
         (context->page_size_bytes == 0U) ||
-        (context->bank_layout == STM32G0_BANK_LAYOUT_UNKNOWN) ||
+        ((context->bank_layout != STM32G0_BANK_LAYOUT_SINGLE) &&
+         (context->bank_layout != STM32G0_BANK_LAYOUT_DUAL)) ||
         (bytes > context->max_flash_bytes) ||
         ((bytes % context->page_size_bytes) != 0U))
     {
