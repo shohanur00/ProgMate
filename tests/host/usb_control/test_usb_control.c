@@ -1741,9 +1741,16 @@ static void TestDeviceStopRetriesAfterTransferCancelFailure(void)
     config.control_out_context = &mock;
     config.control_out_cancel = Mock_ControlOutCancel;
 
+    uint8_t endpoint_buffer[8] = {0U};
+    uint8_t transfer_count_before;
+    uint8_t stall_count_before;
+    uint8_t clear_stall_count_before;
+
     assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
     assert(USB_Device_Start(&device) == USB_STATUS_OK);
     SendBusReset(&device);
+    assert(USB_Endpoint_Open(&device, 0x01U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_OK);
     SendSetup(&device, 0x40U, 0x64U, 0U, 0U, 8U);
 
     mock.fail_cancel_enabled = 1U;
@@ -1753,6 +1760,25 @@ static void TestDeviceStopRetriesAfterTransferCancelFailure(void)
     assert(device.initialized != 0U);
     assert(device.started == 0U);
     assert(USB_Device_Start(&device) == USB_STATUS_BUSY);
+
+    /*
+     * Stop has disconnected the device but control-transfer cancellation
+     * failed before endpoint teardown. No endpoint API may touch the HAL or
+     * create new resources until Stop() has completed.
+     */
+    transfer_count_before = mock.transfer_count;
+    stall_count_before = mock.stall_count;
+    clear_stall_count_before = mock.clear_stall_count;
+    assert(USB_Endpoint_Open(&device, 0x02U, USB_ENDPOINT_BULK,
+                             64U, 0U) == USB_STATUS_BUSY);
+    assert(USB_Endpoint_Transfer(&device, 0x01U, endpoint_buffer,
+                                 sizeof(endpoint_buffer)) == USB_STATUS_BUSY);
+    assert(USB_Endpoint_Stall(&device, 0x01U) == USB_STATUS_BUSY);
+    assert(USB_Endpoint_ClearStall(&device, 0x01U) == USB_STATUS_BUSY);
+    assert(mock.transfer_count == transfer_count_before);
+    assert(mock.stall_count == stall_count_before);
+    assert(mock.clear_stall_count == clear_stall_count_before);
+    assert(CountOpenEndpoints(&device) == 3U);
 
     /*
      * A queued completion after disconnect must not reach EP0 or the class
