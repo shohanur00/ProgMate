@@ -664,6 +664,36 @@ USB_Status_t USB_Control_OnEvent(USB_Device_t *device,
         }
 
         /*
+         * Class/vendor IN requests provide an application-owned response
+         * buffer. The buffer must remain valid until the IN transfer ends.
+         */
+        if (((event->setup.bmRequestType & USB_REQ_DIR_IN) != 0U) &&
+            (event->setup.wLength != 0U))
+        {
+            const uint8_t *buffer = NULL;
+            uint16_t length = 0U;
+
+            if (device->config.control_in_prepare == NULL)
+            {
+                return USB_Control_Stall(device);
+            }
+
+            if (device->config.control_in_prepare(
+                    device->config.control_in_context,
+                    &event->setup, &buffer, &length) != USB_STATUS_OK)
+            {
+                return USB_Control_Stall(device);
+            }
+
+            if ((buffer == NULL) || (length == 0U))
+            {
+                return USB_Control_Stall(device);
+            }
+
+            return USB_Control_Send(device, buffer, length);
+        }
+
+        /*
          * Class/vendor OUT requests with a data stage use an application-
          * supplied buffer. The HAL fills this buffer and reports one logical
          * DATA_OUT completion event when the transfer (or a short packet)
