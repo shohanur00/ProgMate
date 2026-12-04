@@ -160,8 +160,9 @@ static void SendSetup(USB_Device_t *device, uint8_t request_type,
     event.setup.wValue = value;
     event.setup.wIndex = index;
     event.setup.wLength = length;
-    assert(USB_Device_OnEvent(device, &event) == USB_STATUS_OK ||
-           USB_Device_OnEvent(device, &event) == USB_STATUS_UNSUPPORTED);
+    USB_Status_t status = USB_Device_OnEvent(device, &event);
+    assert((status == USB_STATUS_OK) ||
+           (status == USB_STATUS_UNSUPPORTED));
 }
 
 static void SendInComplete(USB_Device_t *device)
