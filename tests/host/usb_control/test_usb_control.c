@@ -26,6 +26,8 @@ typedef struct
     uint16_t fail_transfer_length;
     uint8_t fail_configuration_enabled;
     uint8_t fail_configuration_value;
+    uint8_t fail_cancel_enabled;
+    uint8_t fail_cancel_endpoint;
     uint8_t *last_buffer;
     uint16_t last_length;
     uint8_t transfer_count;
@@ -246,6 +248,12 @@ static USB_Status_t Mock_TransferCancel(void *context, uint8_t endpoint)
     MockUsb_t *mock = (MockUsb_t *)context;
     (void)endpoint;
     mock->cancel_count++;
+    if ((mock->fail_cancel_enabled != 0U) &&
+        (mock->fail_cancel_endpoint == endpoint))
+    {
+        mock->fail_cancel_enabled = 0U;
+        return USB_STATUS_ERROR;
+    }
     return USB_STATUS_OK;
 }
 
@@ -735,6 +743,48 @@ static void TestNewSetupCancelsPendingOutTransfer(void)
     assert(mock.last_endpoint == 0x80U);
 }
 
+static void TestPendingOutCancellationFailureCanBeRetried(void)
+{
+    MockUsb_t mock = {0};
+    USB_Device_t device;
+    USB_DeviceConfig_t config = {0};
+    USB_Event_t event;
+
+    config.hal = &g_mock_hal;
+    config.hal_context = &mock;
+    config.get_descriptor = Mock_GetDescriptor;
+    config.control_out_prepare = Mock_ControlOutPrepare;
+    config.control_out_complete = Mock_ControlOutComplete;
+    config.control_out_context = &mock;
+    config.control_out_cancel = Mock_ControlOutCancel;
+
+    assert(USB_Device_Init(&device, &config) == USB_STATUS_OK);
+    SendBusReset(&device);
+    SendSetup(&device, 0x40U, 0x63U, 0U, 0U, 8U);
+    assert(device.control_out_buffer == mock.out_data);
+
+    mock.fail_cancel_enabled = 1U;
+    mock.fail_cancel_endpoint = 0x00U;
+    (void)memset(&event, 0, sizeof(event));
+    event.type = USB_EVENT_SETUP;
+    event.setup.bmRequestType = 0x80U;
+    event.setup.bRequest = 0x06U;
+    event.setup.wValue = 0x0100U;
+    event.setup.wLength = 18U;
+
+    /* Failed cancellation must not release the application-owned buffer. */
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_ERROR);
+    assert(mock.out_cancel_count == 0U);
+    assert(device.control_out_buffer == mock.out_data);
+    assert(device.control_stage == 3U); /* DATA_OUT remains pending. */
+
+    /* The next SETUP retries cancellation and can then proceed safely. */
+    assert(USB_Device_OnEvent(&device, &event) == USB_STATUS_OK);
+    assert(mock.out_cancel_count == 1U);
+    assert(device.control_out_buffer == NULL);
+    assert(device.control_stage == 1U); /* DATA_IN for device descriptor */
+}
+
 static void TestBusResetCancelsPendingOutTransfer(void)
 {
     MockUsb_t mock = {0};
@@ -897,6 +947,7 @@ int main(void)
     TestControlOutDataStage();
     TestControlOutRejectsOversizedCompletion();
     TestNewSetupCancelsPendingOutTransfer();
+    TestPendingOutCancellationFailureCanBeRetried();
     TestBusResetCancelsPendingOutTransfer();
     TestControlErrorAbortsAndStalls();
     TestBusResetClearsDeviceAndEndpointState();
