@@ -13,6 +13,7 @@
 #include "app/usb_command_app.h"
 #include "app/usb_command_cdc.h"
 #include "version_config.h"
+#include "logger/frontend/logger.h"
 
 /*
  * Temporary USB test identity only. VID 0xFFFF is reserved and MUST be
@@ -46,6 +47,8 @@ USB_Status_t USB_DeviceApp_Init(void)
     USB_DeviceConfig_t config;
     USB_Status_t status;
 
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB APP: initialization START");
+
     (void)memset(&config, 0, sizeof(config));
     CDC_ACM_ContextInit(&g_usb_cdc);
 
@@ -66,9 +69,16 @@ USB_Status_t USB_DeviceApp_Init(void)
     config.set_configuration = CDC_ACM_SetConfiguration;
     config.configuration_context = &g_usb_cdc;
 
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB APP: calling USB_Core_Init");
     status = USB_Core_Init(&g_usb_device, &config);
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB APP: USB_Core_Init status=%u",
+             (unsigned int)status);
     if (status != USB_STATUS_OK)
+    {
+        LOG_ERROR(LOG_MODULE_SYSTEM, "USB APP: core initialization FAILED status=%u",
+                  (unsigned int)status);
         return status;
+    }
 
     CDC_ACM_BindDevice(&g_usb_cdc, &g_usb_device);
 
@@ -78,13 +88,19 @@ USB_Status_t USB_DeviceApp_Init(void)
     USB_CommandCdc_Init(&g_usb_command_bridge, &g_usb_cdc,
         USB_CommandApp_Dispatch, &g_usb_command_app);
 
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB APP: calling USB_Core_Start");
     status = USB_Core_Start(&g_usb_device);
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB APP: USB_Core_Start status=%u",
+             (unsigned int)status);
     if (status != USB_STATUS_OK)
     {
+        LOG_ERROR(LOG_MODULE_SYSTEM, "USB APP: device CONNECT FAILED status=%u",
+                  (unsigned int)status);
         (void)USB_Core_Stop(&g_usb_device);
         return status;
     }
 
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB APP: initialization COMPLETE");
     return USB_STATUS_OK;
 }
 
