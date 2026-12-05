@@ -221,9 +221,8 @@ static USB_Status_t USB_G431_Init(void *context)
     uint32_t i;
 
     if (device == NULL) return USB_STATUS_INVALID_PARAM;
-    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 init SYSCLK=%lu RCC_CR=%08lX CFGR=%08lX",
-             (unsigned long)SystemCoreClock, (unsigned long)RCC->CR,
-             (unsigned long)RCC->CFGR);
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 clock registers RCC_CR=%08lX CFGR=%08lX",
+             (unsigned long)RCC->CR, (unsigned long)RCC->CFGR);
     if (SystemClock_USB48_Init() == 0U)
     {
         LOG_ERROR(LOG_MODULE_SYSTEM, "USB: G431 USB48 clock validation FAILED");
