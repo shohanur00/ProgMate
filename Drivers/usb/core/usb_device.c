@@ -270,10 +270,6 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
 
     if (event->type == USB_EVENT_BUS_RESET)
     {
-        LOG_INFO(LOG_MODULE_SYSTEM, "USB CORE: BUS RESET received speed=%u state_before=%u address=%u config=%u",
-                 (unsigned int)event->speed, (unsigned int)device->state,
-                 (unsigned int)device->address,
-                 (unsigned int)device->control_configuration);
         /*
          * The physical reset has already invalidated the old USB address and
          * configuration. Publish that protocol state immediately, even when
@@ -369,8 +365,6 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
             return status;
         }
         device->bus_reset_pending = 0U;
-        LOG_INFO(LOG_MODULE_SYSTEM, "USB CORE: BUS RESET recovery COMPLETE EP0 ready state=%u",
-                 (unsigned int)device->state);
     }
     else if (event->type == USB_EVENT_SUSPEND)
     {
@@ -387,16 +381,6 @@ USB_Status_t USB_Device_OnEvent(USB_Device_t *device,
         {
             device->state = device->state_before_suspend;
         }
-    }
-
-    if (event->type == USB_EVENT_SETUP)
-    {
-        LOG_INFO(LOG_MODULE_SYSTEM, "USB CORE: SETUP bmReq=%02X bReq=%02X wValue=%04X wIndex=%04X wLength=%u",
-                 (unsigned int)event->setup.bmRequestType,
-                 (unsigned int)event->setup.bRequest,
-                 (unsigned int)event->setup.wValue,
-                 (unsigned int)event->setup.wIndex,
-                 (unsigned int)event->setup.wLength);
     }
 
     if ((event->type == USB_EVENT_SETUP) ||
