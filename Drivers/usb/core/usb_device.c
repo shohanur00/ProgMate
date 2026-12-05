@@ -4,6 +4,7 @@
  */
 #include "usb_device.h"
 #include "usb_control.h"
+#include "logger/frontend/logger.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -60,18 +61,25 @@ USB_Status_t USB_Device_Init(USB_Device_t *device,
     device->state = USB_DEVICE_STATE_DETACHED;
     device->speed = USB_SPEED_UNKNOWN;
 
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB CORE: HAL init CALL");
     status = device->config.hal->init(device->config.hal_context);
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB CORE: HAL init RETURN status=%u",
+             (unsigned int)status);
     if (status != USB_STATUS_OK)
     {
         return status;
     }
 
     device->initialized = 1U;
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB CORE: device initialized");
 
     if (device->config.class_driver != NULL)
     {
+        LOG_INFO(LOG_MODULE_SYSTEM, "USB CORE: class init CALL");
         status = device->config.class_driver->init(
             device->config.class_context);
+        LOG_INFO(LOG_MODULE_SYSTEM, "USB CORE: class init RETURN status=%u",
+                 (unsigned int)status);
         if (status != USB_STATUS_OK)
         {
             device->initialized = 0U;
