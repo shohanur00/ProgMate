@@ -434,13 +434,6 @@ static USB_Status_t USB_G431_EndpointOpen(void *context, uint8_t address,
             (ep == 0U) ? USB_EP_RX_VALID : USB_EP_RX_NAK,
             0U, 0U, 0U, 1U);
     }
-    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 EP OPEN addr=%02X type=%u MPS=%u TX_PMA=%04X RX_PMA=%04X EPREG=%04X PMA_NEXT=%04X",
-             (unsigned int)address, (unsigned int)type,
-             (unsigned int)max_packet_size,
-             (unsigned int)endpoint->tx_pma,
-             (unsigned int)endpoint->rx_pma,
-             (unsigned int)*USB_G431_EPReg(ep),
-             (unsigned int)g_usb.pma_next);
     return USB_STATUS_OK;
 }
 
@@ -494,12 +487,6 @@ static USB_Status_t USB_G431_TransferSubmit(void *context, uint8_t address,
 
     if (in != 0U) USB_G431_WriteTxPacket(ep);
     else USB_G431_ArmRx(ep);
-    if (ep != 0U)
-    {
-        LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 EP TRANSFER SUBMIT addr=%02X len=%u MPS=%u",
-                 (unsigned int)address, (unsigned int)length,
-                 (unsigned int)((in != 0U) ? endpoint->tx_mps : endpoint->rx_mps));
-    }
     return USB_STATUS_OK;
 }
 
