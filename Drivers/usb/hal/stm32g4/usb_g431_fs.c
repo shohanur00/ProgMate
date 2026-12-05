@@ -744,7 +744,7 @@ void USB_G431_FS_DebugPoll(void)
                  (unsigned long)error, (unsigned long)pma);
         LOG_INFO(LOG_MODULE_SYSTEM,
                  "USB REG ISTR=%04lX CNTR=%04lX DADDR=%04lX BCDR=%04lX BTABLE=%04lX EP%luR=%04lX RXCOUNT=%lu PMA_NEXT=%04lX",
-                 (unsigned long)USB->ISTR, (unsigned long)USB->CNTR,
+                 (unsigned long)g_diag_last_istr, (unsigned long)USB->CNTR,
                  (unsigned long)USB->DADDR, (unsigned long)USB->BCDR,
                  (unsigned long)USB->BTABLE, (unsigned long)g_diag_last_ep,
                  (unsigned long)g_diag_last_epreg, (unsigned long)g_diag_last_rx_count,
