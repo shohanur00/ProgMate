@@ -279,14 +279,21 @@ static USB_Status_t USB_G431_Init(void *context)
              (unsigned int)USB->DADDR, (unsigned int)USB->BCDR,
              (unsigned int)USB->BTABLE);
 
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 IRQ setup BEGIN");
     NVIC_SetPriority(USB_LP_IRQn, 5U);
-    NVIC_EnableIRQ(USB_LP_IRQn);
     NVIC_SetPriority(USB_HP_IRQn, 5U);
-    NVIC_EnableIRQ(USB_HP_IRQn);
     NVIC_SetPriority(USBWakeUp_IRQn, 5U);
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 IRQ priorities configured");
+
+    NVIC_EnableIRQ(USB_LP_IRQn);
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 USB_LP IRQ enabled");
+    NVIC_EnableIRQ(USB_HP_IRQn);
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 USB_HP IRQ enabled");
     NVIC_EnableIRQ(USBWakeUp_IRQn);
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 WakeUp IRQ enabled");
 
     g_usb.initialized = 1U;
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 HAL init COMPLETE");
     return USB_STATUS_OK;
 }
 
