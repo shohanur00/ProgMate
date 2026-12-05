@@ -146,9 +146,11 @@ USB_Status_t CDC_ACM_Transmit(CDC_ACM_t *cdc,
     if ((cdc->configured==0U) || (cdc->tx_open==0U) || (cdc->device==NULL))
         return USB_STATUS_NOT_INITIALIZED;
     if (cdc->tx_busy!=0U) return USB_STATUS_BUSY;
+    /* Set before submit: the completion IRQ may run before submit returns. */
+    cdc->tx_busy=1U;
     status=USB_Endpoint_Transfer(cdc->device,CDC_ACM_EP_DATA_IN,
         (uint8_t *)data,length);
-    if (status==USB_STATUS_OK) cdc->tx_busy=1U;
+    if (status!=USB_STATUS_OK) cdc->tx_busy=0U;
     return status;
 }
 
