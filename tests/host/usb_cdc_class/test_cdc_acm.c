@@ -81,8 +81,17 @@ static USB_Status_t H_Address(void *ctx,uint8_t a) { (void)ctx;(void)a;return US
 static USB_Status_t H_Open(void *ctx,uint8_t a,USB_EndpointType_t t,uint16_t m,uint8_t i)
 { (void)ctx;(void)a;(void)t;(void)m;(void)i;return USB_STATUS_OK; }
 static USB_Status_t H_Close(void *ctx,uint8_t a) { (void)ctx;(void)a;return USB_STATUS_OK; }
+static USB_Device_t *g_complete_in_submit;
 static USB_Status_t H_Transfer(void *ctx,uint8_t a,uint8_t *b,uint16_t n)
-{ (void)ctx;(void)a;(void)b;(void)n;return USB_STATUS_OK; }
+{
+    (void)ctx;(void)b;(void)n;
+    if (g_complete_in_submit!=NULL && a==CDC_ACM_EP_DATA_IN) {
+        USB_Event_t e={0};
+        e.type=USB_EVENT_DATA_IN; e.endpoint_address=a;
+        assert(USB_Device_OnEvent(g_complete_in_submit,&e)==USB_STATUS_OK);
+    }
+    return USB_STATUS_OK;
+}
 static USB_Status_t H_Endpoint(void *ctx,uint8_t a) { (void)ctx;(void)a;return USB_STATUS_OK; }
 static void H_Irq(void *ctx) { (void)ctx; }
 static const USB_HAL_Driver_t g_hal={
@@ -137,6 +146,12 @@ static void TestBulkTransport(void)
     event.endpoint_address=CDC_ACM_EP_DATA_IN;
     assert(USB_Device_OnEvent(&device,&event)==USB_STATUS_OK);
     assert(g_tx_count==1U && c.tx_busy==0U);
+
+    /* Completion may interrupt the submit call before it returns. */
+    g_complete_in_submit=&device;
+    assert(CDC_ACM_Transmit(&c,tx,sizeof(tx))==USB_STATUS_OK);
+    assert(g_tx_count==2U && c.tx_busy==0U);
+    g_complete_in_submit=NULL;
 
     assert(CDC_ACM_SetConfiguration(&c,0U)==USB_STATUS_OK);
     assert(c.configured==0U && c.rx_open==0U && c.tx_open==0U && c.notification_open==0U);
