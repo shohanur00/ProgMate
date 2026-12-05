@@ -28,8 +28,7 @@ void Firmware_Setup(void)
              (unsigned long)RCC->CFGR,
              (unsigned long)RCC->PLLCFGR,
              (unsigned long)PWR->SR1);
-    LOG_INFO(LOG_MODULE_SYSTEM, "CLOCK USB48 validation=%u",
-             (unsigned int)SystemClock_USB48_Init());
+    /* USB_G431_Init owns USB48 clock setup; do not reset/reconfigure CRS here. */
 
     Version_LOG();
 
@@ -44,6 +43,18 @@ void Firmware_Setup(void)
      */
     usb_status = USB_DeviceApp_Init();
     g_usb_device_ready = (usb_status == USB_STATUS_OK) ? 1U : 0U;
+
+    /*
+     * Capture the clock state AFTER the USB HAL configured HSI48 + CRS.
+     * This distinguishes "HSI48 ready" from the selected USB clock source
+     * and confirms that USB-SOF clock recovery is actually enabled.
+     */
+    LOG_INFO(LOG_MODULE_SYSTEM,
+             "USB48 STATE CRRCR=%08lX CCIPR=%08lX CRS_CR=%08lX CRS_CFGR=%08lX",
+             (unsigned long)RCC->CRRCR,
+             (unsigned long)RCC->CCIPR,
+             (unsigned long)CRS->CR,
+             (unsigned long)CRS->CFGR);
 
     if (g_usb_device_ready == 0U)
     {
