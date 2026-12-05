@@ -91,4 +91,5 @@ USB_Status_t USB_DeviceApp_Init(void)
 void USB_DeviceApp_Poll(void)
 {
     USB_CommandCdc_Poll(&g_usb_command_bridge);
+    USB_G431_FS_DebugPoll();
 }
