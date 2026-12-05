@@ -23,11 +23,11 @@ void Firmware_Setup(void)
     LOG_INFO(LOG_MODULE_SYSTEM, "SYSCLK: %lu Hz",
              (unsigned long)SystemClock_GetFrequency());
     LOG_INFO(LOG_MODULE_SYSTEM,
-             "CLOCK CR=%08lX CFGR=%08lX PLLCFGR=%08lX PWR_CSR=%08lX",
+             "CLOCK CR=%08lX CFGR=%08lX PLLCFGR=%08lX PWR_SR1=%08lX",
              (unsigned long)RCC->CR,
              (unsigned long)RCC->CFGR,
              (unsigned long)RCC->PLLCFGR,
-             (unsigned long)PWR->CSR);
+             (unsigned long)PWR->SR1);
     LOG_INFO(LOG_MODULE_SYSTEM, "CLOCK USB48 validation=%u",
              (unsigned int)SystemClock_USB48_Init());
 
