@@ -13,6 +13,7 @@
 #include "stm32g431xx.h"
 #include "systemclock/systemclock.h"
 #include "usb/core/usb_core.h"
+#include "logger/frontend/logger.h"
 
 #define USB_G431_EP_COUNT             8U
 #define USB_G431_PMA_BYTES            1024U
@@ -58,6 +59,13 @@ typedef struct
 } USB_G431_Context_t;
 
 static USB_G431_Context_t g_usb;
+static volatile uint32_t g_diag_reset, g_diag_ctr, g_diag_setup, g_diag_rx, g_diag_tx;
+static volatile uint32_t g_diag_suspend, g_diag_wakeup, g_diag_error, g_diag_pma_overrun;
+static volatile uint32_t g_diag_setup_count, g_diag_last_setup0, g_diag_last_setup1;
+static volatile uint32_t g_diag_last_setup_result, g_diag_last_ep, g_diag_last_istr;
+static volatile uint32_t g_diag_last_epreg, g_diag_last_rx_count;
+static uint32_t g_diag_report_reset, g_diag_report_ctr, g_diag_report_setup;
+static uint32_t g_diag_report_rx, g_diag_report_tx, g_diag_report_error, g_diag_report_pma_overrun;
 
 static volatile uint16_t *USB_G431_EPReg(uint8_t ep)
 {
@@ -213,7 +221,15 @@ static USB_Status_t USB_G431_Init(void *context)
     uint32_t i;
 
     if (device == NULL) return USB_STATUS_INVALID_PARAM;
-    if (SystemClock_USB48_Init() == 0U) return USB_STATUS_TIMEOUT;
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 init SYSCLK=%lu RCC_CR=%08lX CFGR=%08lX",
+             (unsigned long)SystemCoreClock, (unsigned long)RCC->CR,
+             (unsigned long)RCC->CFGR);
+    if (SystemClock_USB48_Init() == 0U)
+    {
+        LOG_ERROR(LOG_MODULE_SYSTEM, "USB: G431 USB48 clock validation FAILED");
+        return USB_STATUS_TIMEOUT;
+    }
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 USB48 clock validation PASS");
 
     (void)memset(&g_usb, 0, sizeof(g_usb));
     g_usb.device = device;
@@ -231,8 +247,13 @@ static USB_Status_t USB_G431_Init(void *context)
     GPIOA->AFR[1] = (GPIOA->AFR[1] & ~((0xFUL << 12U) | (0xFUL << 16U))) |
                    (10UL << 12U) | (10UL << 16U);
 
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 GPIO MODER=%08lX AFRH=%08lX IDR=%08lX",
+             (unsigned long)GPIOA->MODER, (unsigned long)GPIOA->AFR[1],
+             (unsigned long)GPIOA->IDR);
     RCC->APB1ENR1 |= RCC_APB1ENR1_USBEN;
     (void)RCC->APB1ENR1;
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 peripheral clock enabled APB1ENR1=%08lX",
+             (unsigned long)RCC->APB1ENR1);
 
     USB->BCDR &= (uint16_t)~USB_BCDR_DPPU;
     USB->CNTR = USB_CNTR_FRES;
@@ -254,6 +275,10 @@ static USB_Status_t USB_G431_Init(void *context)
 
     USB->CNTR = USB_CNTR_CTRM | USB_CNTR_RESETM | USB_CNTR_SUSPM |
                 USB_CNTR_WKUPM | USB_CNTR_ERRM | USB_CNTR_PMAOVRM;
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 core ready CNTR=%04X ISTR=%04X DADDR=%04X BCDR=%04X BTABLE=%04X",
+             (unsigned int)USB->CNTR, (unsigned int)USB->ISTR,
+             (unsigned int)USB->DADDR, (unsigned int)USB->BCDR,
+             (unsigned int)USB->BTABLE);
 
     NVIC_SetPriority(USB_LP_IRQn, 5U);
     NVIC_EnableIRQ(USB_LP_IRQn);
@@ -284,6 +309,8 @@ static USB_Status_t USB_G431_Connect(void *context)
     if (g_usb.initialized == 0U) return USB_STATUS_NOT_INITIALIZED;
     USB->DADDR = USB_DADDR_EF;
     USB->BCDR |= USB_BCDR_DPPU;
+    LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 pull-up CONNECT DADDR=%04X BCDR=%04X",
+             (unsigned int)USB->DADDR, (unsigned int)USB->BCDR);
     return USB_STATUS_OK;
 }
 
@@ -490,6 +517,14 @@ static void USB_G431_HandleSetup(uint8_t ep)
     USB_G431_Endpoint_t *endpoint = &g_usb.ep[ep];
 
     USB_G431_PMAReadBuffer(raw, endpoint->rx_pma, 8U);
+    g_diag_setup++;
+    g_diag_setup_count++;
+    g_diag_last_setup0 = (uint32_t)raw[0] | ((uint32_t)raw[1] << 8U) |
+                         ((uint32_t)raw[2] << 16U) | ((uint32_t)raw[3] << 24U);
+    g_diag_last_setup1 = (uint32_t)raw[4] | ((uint32_t)raw[5] << 8U) |
+                         ((uint32_t)raw[6] << 16U) | ((uint32_t)raw[7] << 24U);
+    g_diag_last_ep = ep;
+    g_diag_last_epreg = *USB_G431_EPReg(ep);
     /*
      * The USB peripheral has already applied the SETUP-token toggle rules:
      * DTOG_RX = DATA0 and DTOG_TX = DATA1. Preserve both values. In
@@ -508,7 +543,7 @@ static void USB_G431_HandleSetup(uint8_t ep)
     event.setup.wValue = (uint16_t)raw[2] | ((uint16_t)raw[3] << 8U);
     event.setup.wIndex = (uint16_t)raw[4] | ((uint16_t)raw[5] << 8U);
     event.setup.wLength = (uint16_t)raw[6] | ((uint16_t)raw[7] << 8U);
-    (void)USB_Core_OnEvent(g_usb.device, &event);
+    g_diag_last_setup_result = (uint32_t)USB_Core_OnEvent(g_usb.device, &event);
 
     /* Keep SETUP reception enabled whenever no control OUT transfer is armed. */
     if (endpoint->rx.active == 0U)
@@ -529,6 +564,10 @@ static void USB_G431_HandleRx(uint8_t ep)
         (uint16_t)(*USB_G431_EPReg(ep) & USB_EPTX_STAT),
         USB_EP_RX_NAK, 1U, 0U, 0U, 0U);
 
+    g_diag_rx++;
+    g_diag_last_ep = ep;
+    g_diag_last_epreg = *USB_G431_EPReg(ep);
+    g_diag_last_rx_count = count;
     if (transfer->active == 0U) return;
     remaining = (uint16_t)(transfer->length - transfer->transferred);
     if (count > remaining) count = remaining;
@@ -564,6 +603,9 @@ static void USB_G431_HandleTx(uint8_t ep)
         (uint16_t)(*USB_G431_EPReg(ep) & USB_EPRX_STAT),
         0U, 1U, 0U, 0U);
 
+    g_diag_tx++;
+    g_diag_last_ep = ep;
+    g_diag_last_epreg = *USB_G431_EPReg(ep);
     if (transfer->active == 0U) return;
     transfer->transferred = (uint16_t)(transfer->transferred +
                                        transfer->last_packet);
@@ -590,9 +632,11 @@ static void USB_G431_IRQHandler(void *context)
 
     /* A bus reset invalidates all endpoint transactions; recover it first. */
     istr = USB->ISTR;
+    g_diag_last_istr = istr;
     if ((istr & USB_ISTR_RESET) != 0U)
     {
         USB_Event_t reset_event;
+        g_diag_reset++;
         uint32_t i;
         USB->ISTR = (uint16_t)~USB_ISTR_RESET;
         for (i = 0U; i < USB_G431_EP_COUNT; i++)
@@ -614,8 +658,12 @@ static void USB_G431_IRQHandler(void *context)
     while (((istr = USB->ISTR) & USB_ISTR_CTR) != 0U && guard++ < 32U)
     {
         uint8_t ep = (uint8_t)(istr & USB_ISTR_EP_ID);
+        g_diag_ctr++;
+        g_diag_last_istr = istr;
         uint8_t out = (uint8_t)((istr & USB_ISTR_DIR) != 0U);
         uint16_t ep_reg = *USB_G431_EPReg(ep);
+        g_diag_last_ep = ep;
+        g_diag_last_epreg = ep_reg;
 
         if (out != 0U)
         {
@@ -634,6 +682,7 @@ static void USB_G431_IRQHandler(void *context)
     if ((istr & USB_ISTR_SUSP) != 0U)
     {
         USB_Event_t event = {0};
+        g_diag_suspend++;
         USB->ISTR = (uint16_t)~USB_ISTR_SUSP;
         event.type = USB_EVENT_SUSPEND;
         (void)USB_Core_OnEvent(g_usb.device, &event);
@@ -642,16 +691,23 @@ static void USB_G431_IRQHandler(void *context)
     if ((istr & USB_ISTR_WKUP) != 0U)
     {
         USB_Event_t event = {0};
+        g_diag_wakeup++;
         USB->ISTR = (uint16_t)~USB_ISTR_WKUP;
         event.type = USB_EVENT_RESUME;
         (void)USB_Core_OnEvent(g_usb.device, &event);
     }
     istr = USB->ISTR;
     if ((istr & USB_ISTR_ERR) != 0U)
+    {
+        g_diag_error++;
         USB->ISTR = (uint16_t)~USB_ISTR_ERR;
+    }
     istr = USB->ISTR;
     if ((istr & USB_ISTR_PMAOVR) != 0U)
+    {
+        g_diag_pma_overrun++;
         USB->ISTR = (uint16_t)~USB_ISTR_PMAOVR;
+    }
 }
 
 static const USB_HAL_Driver_t g_usb_g431_driver =
@@ -669,6 +725,45 @@ static const USB_HAL_Driver_t g_usb_g431_driver =
     USB_G431_IRQHandler,
     USB_G431_TransferCancel
 };
+
+void USB_G431_FS_DebugPoll(void)
+{
+    uint32_t reset = g_diag_reset, ctr = g_diag_ctr;
+    uint32_t setup = g_diag_setup, rx = g_diag_rx, tx = g_diag_tx;
+    uint32_t error = g_diag_error, pma = g_diag_pma_overrun;
+    if ((reset != g_diag_report_reset) || (ctr != g_diag_report_ctr) ||
+        (setup != g_diag_report_setup) || (rx != g_diag_report_rx) ||
+        (tx != g_diag_report_tx) || (error != g_diag_report_error) ||
+        (pma != g_diag_report_pma_overrun))
+    {
+        LOG_INFO(LOG_MODULE_SYSTEM,
+                 "USB EVT reset=%lu ctr=%lu setup=%lu rx=%lu tx=%lu suspend=%lu wake=%lu err=%lu pmaovr=%lu",
+                 (unsigned long)reset, (unsigned long)ctr, (unsigned long)setup,
+                 (unsigned long)rx, (unsigned long)tx,
+                 (unsigned long)g_diag_suspend, (unsigned long)g_diag_wakeup,
+                 (unsigned long)error, (unsigned long)pma);
+        LOG_INFO(LOG_MODULE_SYSTEM,
+                 "USB REG ISTR=%04lX CNTR=%04lX DADDR=%04lX BCDR=%04lX BTABLE=%04lX EP%luR=%04lX RXCOUNT=%lu PMA_NEXT=%04lX",
+                 (unsigned long)USB->ISTR, (unsigned long)USB->CNTR,
+                 (unsigned long)USB->DADDR, (unsigned long)USB->BCDR,
+                 (unsigned long)USB->BTABLE, (unsigned long)g_diag_last_ep,
+                 (unsigned long)g_diag_last_epreg, (unsigned long)g_diag_last_rx_count,
+                 (unsigned long)g_usb.pma_next);
+        LOG_INFO(LOG_MODULE_SYSTEM,
+                 "USB SETUP #%lu: %02lX %02lX %04lX %04lX %04lX result=%lu",
+                 (unsigned long)g_diag_setup_count,
+                 (unsigned long)(g_diag_last_setup0 & 0xFFUL),
+                 (unsigned long)((g_diag_last_setup0 >> 8U) & 0xFFUL),
+                 (unsigned long)((g_diag_last_setup0 >> 16U) & 0xFFFFUL),
+                 (unsigned long)(g_diag_last_setup1 & 0xFFFFUL),
+                 (unsigned long)((g_diag_last_setup1 >> 16U) & 0xFFFFUL),
+                 (unsigned long)g_diag_last_setup_result);
+        g_diag_report_reset = reset; g_diag_report_ctr = ctr;
+        g_diag_report_setup = setup; g_diag_report_rx = rx;
+        g_diag_report_tx = tx; g_diag_report_error = error;
+        g_diag_report_pma_overrun = pma;
+    }
+}
 
 const USB_HAL_Driver_t *USB_G431_FS_GetDriver(void)
 {
