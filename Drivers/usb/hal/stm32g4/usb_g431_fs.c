@@ -279,11 +279,32 @@ static USB_Status_t USB_G431_Init(void *context)
              (unsigned int)USB->DADDR, (unsigned int)USB->BCDR,
              (unsigned int)USB->BTABLE);
 
+    /*
+     * Match the proven F401 backend initialization order:
+     * mark the controller ready and clear stale NVIC pending state BEFORE
+     * enabling the interrupt lines. Otherwise an already-pending USB source
+     * can continuously re-enter an ISR that returns while initialized == 0,
+     * preventing this init routine from ever reaching its next instruction.
+     */
     LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 IRQ setup BEGIN");
+    NVIC_DisableIRQ(USB_LP_IRQn);
+    NVIC_DisableIRQ(USB_HP_IRQn);
+    NVIC_DisableIRQ(USBWakeUp_IRQn);
+
     NVIC_SetPriority(USB_LP_IRQn, 5U);
     NVIC_SetPriority(USB_HP_IRQn, 5U);
     NVIC_SetPriority(USBWakeUp_IRQn, 5U);
     LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 IRQ priorities configured");
+
+    /* Drop stale peripheral flags before clearing the NVIC latches. */
+    USB->ISTR = 0U;
+    (void)USB->ISTR;
+    NVIC_ClearPendingIRQ(USB_LP_IRQn);
+    NVIC_ClearPendingIRQ(USB_HP_IRQn);
+    NVIC_ClearPendingIRQ(USBWakeUp_IRQn);
+
+    /* Same critical ordering used by F401: handler must see ready == 1. */
+    g_usb.initialized = 1U;
 
     NVIC_EnableIRQ(USB_LP_IRQn);
     LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 USB_LP IRQ enabled");
@@ -292,7 +313,6 @@ static USB_Status_t USB_G431_Init(void *context)
     NVIC_EnableIRQ(USBWakeUp_IRQn);
     LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 WakeUp IRQ enabled");
 
-    g_usb.initialized = 1U;
     LOG_INFO(LOG_MODULE_SYSTEM, "USB: G431 HAL init COMPLETE");
     return USB_STATUS_OK;
 }
