@@ -13,6 +13,7 @@ extern "C" {
 
 /* The backend supports one USB device instance on the STM32G431 USB FS IP. */
 const USB_HAL_Driver_t *USB_G431_FS_GetDriver(void);
+void USB_G431_FS_DebugPoll(void);
 
 #ifdef __cplusplus
 }
